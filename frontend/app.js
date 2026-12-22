@@ -1,0 +1,293 @@
+const localMode=['localhost','127.0.0.1'].includes(location.hostname);
+const apiBase=localMode?'http://127.0.0.1:8765':'https://orfability-1c5d6e54ad.fly.dev';
+if(localMode){
+ document.getElementById('privacy').textContent='Local analysis · Sequences are processed on this computer.';
+ document.getElementById('method').querySelector('p').textContent='The local API processes peptides on this computer.';
+}
+
+for(let i=0;i<42;i++){let x=i*8+9,y=44*Math.sin(i*.22),z=65;helix.innerHTML+='<path stroke="#89371d" stroke-width="2" d="M'+x+' '+(z-y)+'v'+2*y+'"/>'+[1,-1].map(k=>'<circle cx="'+x+'" cy="'+(z+y*k)+'" r="3.6" fill="'+(k==1?'#ff952b':'#ff4039')+'"/>').join('')}
+const aa='ACDEFGHIKLMNPQRSTVWY',bases='TCAG',code='FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG';
+function parse(s,pep){let a=s.trim().split(/^>/m);if(a.shift()||!a.length)throw Error('Provide FASTA records beginning with >.');return a.map(t=>{let [id,...lines]=t.split(/\r?\n/),v=lines.join('').replace(/\s/g,'').toUpperCase();v=pep?v.replace(/\*$/,''):v.replaceAll('U','T');if(!id.trim()||!v||!(pep?/^[ACDEFGHIKLMNPQRSTVWY]+$/:/^[ACGT]+$/).test(v))throw Error('Invalid FASTA record: '+id);return [id.trim(),v,lines.join("").replace(/\s/g,"").toUpperCase()]})}
+const species=['Scer','Anig','Cele','Dmel','Atha','Osat','Drer','Hsap'];
+function translate(s,id){
+ const fail=()=>{throw Error('Incomplete or invalid ORF: '+id+' · Expected ATG/AUG, full codons and one terminal stop.')};
+ if(s.length<6||s.length%3||!s.startsWith('ATG'))fail();
+ let p='';
+ for(let i=0;i<s.length;i+=3){
+ let c=code[16*bases.indexOf(s[i])+4*bases.indexOf(s[i+1])+bases.indexOf(s[i+2])];
+ if((c==='*')!==(i===s.length-3))fail();
+ if(c!=='*')p+=c;
+ }return p
+}
+function call(v){return Number.isInteger(v)&&v>=0&&v<=11?(v>=6?'TRUE':'FALSE'):'N/A'}
+function assemble(data,votes){
+ for(let sp of species)if(!Array.isArray(votes[sp])||votes[sp].length!==data.length)votes[sp]=null;
+ return data.map(([id,s,p],i)=>{
+  const cells=species.map(sp=>{let v=votes[sp]?.[i];return call(v)==='N/A'?'N/A':call(v)+' '+v+'/11'});
+  const yes=cells.filter(c=>c.startsWith('TRUE')).length;
+  const no=cells.filter(c=>c.startsWith('FALSE')).length;
+  const consensus=yes>=5?'TRUE':no>=4?'FALSE':'N/A';
+  const conservative=no>0?'FALSE':yes===8?'TRUE':'N/A';
+  return [id,s,p,...cells,consensus,conservative]
+ })
+}
+const columns=['FASTA header','Input sequence','Peptide',...species,'Consensus','Conservative'];
+const order=[11,12,3,4,5,6,7,8,9,10];
+const displayOrder=[0,2,...order,1];
+const headers=displayOrder.map(i=>columns[i]);
+for(const i of order)rule.add(new Option(columns[i],String(i)));
+function summarize(data,index){
+ const series=[new Map(),new Map()],n=[0,0,0];
+ let max=0;
+ for(const r of data){
+  let k=r[index].startsWith('TRUE')?0:r[index].startsWith('FALSE')?1:2;
+  n[k]++;
+  if(k===2)continue;
+  const len=r[2].length;max=Math.max(max,len);
+  series[k].set(len,(series[k].get(len)||0)+1)
+ }
+ return {series,n,max}
+}
+function overviewDraw(){
+ counts.replaceChildren();
+ totalRecords.textContent='Total sequences: '+all.length.toLocaleString()+' · 8 species · 11 models per species';
+ for(const i of order){
+  const tr=counts.insertRow(),{n}=summarize(all,i);
+  [columns[i]+(i===11?' (≥5/8)':i===12?' (8/8)':''),all.length,...n].forEach(v=>tr.insertCell().textContent=v.toLocaleString())
+ }
+ rule.selectedIndex=0;measure.selectedIndex=0;resetRange()
+}
+function resetRange(){
+ aaMin.value=1;aaMax.value=all.reduce((m,r)=>Math.max(m,r[2].length),1);chart()
+}
+function chart(){
+ const lo=aaMin.valueAsNumber,hi=aaMax.valueAsNumber;
+ const valid=Number.isSafeInteger(lo)&&Number.isSafeInteger(hi)&&lo>=1&&hi>=lo;
+ png.disabled=!valid;plot.hidden=!valid;plot.style.display=valid?'block':'none';
+ if(!valid){plotNote.textContent='Enter whole numbers with 1 ≤ minimum ≤ maximum.';return}
+ const span=hi-lo+1;
+ const idx=Number(rule.value),{series,n,max}=summarize(all,idx),pct=measure.selectedIndex===1;
+ const w=Math.max(560,plot.clientWidth),h=365,L=76,R=w-20,B=h-55,T=76;
+ plot.width=w*2;plot.height=h*2;
+ const c=plot.getContext('2d');c.scale(2,2);
+ c.fillStyle='#ffffff';c.fillRect(0,0,w,h);
+ function label(t,x,y,align='center',color='#243041',size=13){
+  c.fillStyle=color;c.font='500 '+size+'px system-ui';c.textAlign=align;c.fillText(t,x,y)
+ }
+ const colors=['#005be0','#d51222'];
+ label(columns[idx]+' · Peptide length distribution · '+lo+'–'+hi+' aa',w/2,21,'center','#101827',16);
+ for(let k=0;k<2;k++){
+  const x=w/2-145+155*k;c.fillStyle=colors[k];c.fillRect(x,39,12,12);
+  label((k?'FALSE':'TRUE')+' (n = '+n[k]+')',x+18,50,'left',colors[k])
+ }
+ plotNote.textContent=n[2]+' unresolved sequences excluded.';
+ if(!max){label('No classified sequences for this selection.',w/2,h/2);return}
+ let shown=0;const step=Math.ceil(span/Math.max(50,Math.floor((R-L)/10))),bins=Math.ceil(span/step),dx=(R-L)/bins;
+ const bars=series.map((m,k)=>{
+  let a=Array(bins).fill(0);
+  for(const [len,num] of m)if(len>=lo&&len<=hi){a[Math.floor((len-lo)/step)]+=num;shown+=num}
+  return a.map(v=>pct&&n[k]?100*v/n[k]:v)
+ });
+ const peak=Math.max(0.01,...bars[0],...bars[1]),tick=pct?Math.ceil(peak*20)/100:Math.max(1,Math.ceil(peak/5)),top=tick*5;
+ for(let j=0;j<=5;j++){
+  const y=B-j*(B-T)/5;c.fillStyle='#dee4eb';c.fillRect(L,y,R-L,1);
+  label(+((j*tick).toFixed(2)),L-8,y+4,'right')
+ }
+ const stride=Math.ceil((step===1?38:78)/dx);
+ for(let i=0;i<bins;i++){
+  const x=L+i*dx;
+  for(let k=0;k<2;k++){
+   let height=bars[k][i]*(B-T)/top;
+   c.fillStyle=colors[k];c.fillRect(x+dx*(.08+.44*k),B-height,dx*.4,height)
+  }
+  if(i===bins-1||i%stride===0&&bins-1-i>=stride)label(step===1?lo+i:(i*step+lo)+'–'+Math.min(hi,lo+(i+1)*step-1),Math.max(L+10,Math.min(R-22,x+dx/2)),B+19)
+ }
+ c.fillStyle='#536477';c.fillRect(L,T,1,B-T);c.fillRect(L,B,R-L,1);
+ label('Peptide length (aa)',(L+R)/2,h-8);
+ c.save();c.translate(16,(B+T)/2);c.rotate(-Math.PI/2);label(pct?'Frequency within class (%)':'Abundance (sequences)',0,0);c.restore();
+ if(!shown)label('No classified peptides in this range.',w/2,h/2);plotNote.textContent='Showing '+shown+' of '+(n[0]+n[1])+' classified sequences. Bin width: '+step+' aa. '+n[2]+' unresolved sequences excluded.'+(pct?' Percentages use the full total for each class.':'')
+}
+rule.onchange=measure.onchange=chart;
+aaMin.oninput=aaMax.oninput=chart;
+fullAA.onclick=resetRange;
+shortAA.onclick=()=>{aaMin.value=1;aaMax.value=50;chart()};
+window.addEventListener('resize',()=>{if(!overview.hidden)chart()});
+
+let inputName='';
+document.getElementById('summaryPNG').onclick=()=>{
+ const table=document.getElementById('summaryTable');
+ const rows=Array.from(table.rows,r=>Array.from(r.cells,c=>c.textContent));
+ const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+ const title=inputName||'Pasted FASTA';
+ ctx.font='600 17px system-ui';
+ const lines=[''];
+ for(const ch of title){
+   if(ctx.measureText(lines.at(-1)+ch).width>908)lines.push('');
+   lines[lines.length-1]+=ch;
+ }
+ const y0=118+lines.length*24,end=y0+rows.length*44;
+ canvas.width=1960;canvas.height=(end+70)*2;ctx.scale(2,2);
+ const rect=(color,y,height)=>{ctx.fillStyle=color;ctx.fillRect(0,y,980,height)};
+ function text(value,x,y,font,color='#172539',align='left'){
+   ctx.fillStyle=color;ctx.font=font+'px system-ui';ctx.textAlign=align;ctx.fillText(value,x,y)
+ }
+ rect('#ffffff',0,end+70);rect('#fc671b',0,6);
+ text('Classification summary',36,49,'700 28');
+ text('ORFability Classifier',944,47,'700 17','#a63c00','right');
+ lines.forEach((v,i)=>text(v,36,80+i*24,'600 17'));
+ text(totalRecords.textContent,36,y0-18,'400 15','#475569');
+ rows.forEach((row,i)=>{
+   const y=y0+i*44;
+   rect(!i?'#152235':i<=2?'#fff2e5':i%2?'#f2f5f9':'#ffffff',y,44);
+   row.forEach((value,k)=>text(value,[36,490,644,798,944][k],y+28,i<=2?'700 17':'500 17',
+    !i?'#ffffff':k===2?'#005be0':k===3?'#d51222':'#172539',k?'right':'left'))
+ });
+ rect('#cbd5e1',end,1);
+ text(table.parentElement.nextElementSibling.textContent,36,end+39,'400 15','#475569');
+ const link=document.createElement('a');
+ const stem=inputName.replace(/\.[^.]+$/,'')||'ORFability';
+ link.download=stem+'_Classification_summary.png';
+ link.href=canvas.toDataURL('image/png');link.click()
+};
+png.onclick=()=>{const a=document.createElement('a');a.download='ORFability_'+columns[Number(rule.value)]+'_'+aaMin.value+'-'+aaMax.value+'aa_'+(measure.selectedIndex?'frequency':'abundance')+'.png';a.href=plot.toDataURL();a.click()};
+
+let all=[],page=0,revision=0;
+const timerPanel=document.getElementById('analysisTime'),phaseText=document.getElementById('phase'),clockText=document.getElementById('elapsed'),track=document.getElementById('timeTrack'),fillBar=document.getElementById('timeFill');
+let tickId,startedAt,expectedMs=0,previousRun=null;
+function elapsedTime(){
+ const ms=performance.now()-startedAt,seconds=Math.floor(ms/1000);
+ const clock=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+ clockText.textContent='Elapsed '+clock;
+ if(expectedMs){
+  const pct=Math.min(95,Math.floor(100*ms/expectedMs));
+  fillBar.style.width=pct+'%';track.setAttribute('aria-valuenow',pct);
+  clockText.textContent+=' · Estimated '+pct+'%';
+ }
+ return ms
+}
+function startTimer(){
+ startedAt=performance.now();expectedMs=0;timerPanel.hidden=false;
+ phaseText.textContent='Reading FASTA…';track.className='busy';
+ track.removeAttribute('aria-valuenow');fillBar.style.width='';
+ elapsedTime();tickId=setInterval(elapsedTime,250)
+}
+function endTimer(success){
+ clearInterval(tickId);expectedMs=0;const ms=elapsedTime();
+ track.className='';track.hidden=!success;
+ phaseText.textContent=success?'Analysis complete · 100%':'Analysis stopped';
+ if(success){fillBar.style.width='100%';track.setAttribute('aria-valuenow','100')}
+ return ms
+}
+function reset(){clearInterval(tickId);timerPanel.hidden=true;revision++;overview.hidden=results.hidden=true;msg.textContent='';all=[]}
+document.oninput=e=>{if(!overview.contains(e.target))reset()};
+typeIn.onchange=()=>{reset();seq.placeholder=typeIn.selectedIndex?'>peptide_01\nMKTAYIAKQRQISFVK':'>orf_01\nATGGCTGAAGGTTTCTAA';hint.textContent=typeIn.selectedIndex?'One peptide per FASTA record.':'One complete ORF per record, including the stop codon.'}
+typeIn.onchange();
+async function readFile(f){if(f){reset();seq.value=await f.text();filename.textContent=inputName=f.name}}
+file.onchange=()=>readFile(file.files[0]);drop.ondragover=e=>e.preventDefault();drop.ondrop=e=>{e.preventDefault();readFile(e.dataTransfer.files[0])};
+seq.oninput=()=>{inputName='';filename.textContent='Choose a FASTA file or drop it here'};
+sample.onclick=()=>{reset();seq.oninput();inputName="Example.fasta";seq.value=typeIn.selectedIndex?'>Seq1\nMKRRPW\n>Seq2\nMRMPIRLWKR\n>Seq3\nMLGTRKRRLI\n>Seq4\nMRLKLC\n>Seq5\nMEESENADS':'>orf_01\nATGGCTGAAGGTTTCTAA\n>orf_02\nAUGGUAGCUUUUGAAUGA'};
+let sortIndex=-1,sortSign=1;
+const naturalOrder=new Intl.Collator('en',{numeric:true,sensitivity:'base'});
+const sortHeads=headers.map((name,pos)=>{
+ const th=document.createElement('th'),button=document.createElement('button');
+ th.scope='col';button.type='button';button.textContent=name;
+ button.onclick=()=>{
+  const col=displayOrder[pos];
+  sortSign=sortIndex===col?-sortSign:1;sortIndex=col;
+  all.sort((a,b)=>{
+   const x=a[col],y=b[col];
+   if(x===y)return 0;
+   if(col>=3&&(x==='N/A'||y==='N/A'))return x==='N/A'?1:-1;
+   return sortSign*naturalOrder.compare(x,y)
+  });
+  page=0;updateSort();draw()
+ };
+ th.appendChild(button);head.appendChild(th);return th
+});
+function updateSort(){
+ sortHeads.forEach((th,pos)=>{
+  const active=displayOrder[pos]===sortIndex;
+  if(active)th.setAttribute('aria-sort',sortSign===1?'ascending':'descending');
+  else th.removeAttribute('aria-sort');
+  th.firstChild.title='Sort '+headers[pos]+(active&&sortSign===1?' descending':' ascending')
+ })
+}
+updateSort();
+function draw(){
+ rows.replaceChildren();
+ for(let a of all.slice(page*100,page*100+100)){
+ let tr=rows.insertRow();displayOrder.forEach(i=>{let v=a[i],c=tr.insertCell();c.textContent=v;if(i>=3)c.className=v.startsWith('TRUE')?'yes':v.startsWith('FALSE')?'no':''})}
+ pg.textContent='Page '+(page+1)+' of '+Math.ceil(all.length/100);prev.disabled=page===0;next.disabled=(page+1)*100>=all.length
+}
+prev.onclick=()=>{page--;draw()};next.onclick=()=>{page++;draw()};
+function planBatches(data){
+ const ranges=[];
+ let start=0,bytes=1;
+ for(let i=0;i<data.length;i++){
+  const size=data[i][2].length+3;
+  if(size+1>64000000)throw Error('One sequence exceeds the 64 MB request limit.');
+  if(i-start===100000||bytes+size>64000000){
+   ranges.push([start,i]);start=i;bytes=1
+  }
+  bytes+=size
+ }
+ if(start<data.length)ranges.push([start,data.length]);
+ return ranges
+}
+run.onclick=async()=>{
+ reset();let rev=revision;run.disabled=true;track.hidden=false;startTimer();
+ try{
+ await new Promise(resolve=>setTimeout(resolve,35));if(rev!==revision)return;
+ let pep=typeIn.selectedIndex;
+ let data=parse(seq.value,pep).map(([id,s,original])=>[id,original,pep?s:translate(s,id)]);
+ const ranges=planBatches(data),combined=[],constant=[];
+ const multi=ranges.length>1;
+ for(let b=0;b<ranges.length;b++){
+ const [start,end]=ranges[b],part=data.slice(start,end);
+ if(part.every(r=>r[2]===part[0][2]))constant.push(b+1);
+ phaseText.textContent=multi?'Batch '+(b+1)+' of '+ranges.length+' · '+start.toLocaleString()+' of '+data.length.toLocaleString()+' sequences complete':'Classifying '+data.length.toLocaleString()+' sequences across 8 species…';
+ if(multi){
+  const pct=Math.floor(start*100/data.length);
+  track.className='';fillBar.style.width=pct+'%';track.setAttribute('aria-valuenow',pct);
+  msg.textContent='Min–Max is calculated separately for each batch. Predictions may vary with batch composition.'
+ }else if(previousRun&&previousRun.pep===pep&&Math.abs(previousRun.n-data.length)<=data.length*.1){
+  expectedMs=previousRun.ms;track.className='';elapsedTime()
+ }
+ try{
+ let res=await fetch(apiBase+'/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(part.map(r=>r[2]))});
+ if(res.status===503)throw Error("Server busy or starting. Please retry shortly.");if(!res.ok)throw Error(res.status===413?'Batch exceeds the server limit.':'Engine error. Retry the analysis.');
+ let votes=await res.json();if(rev!==revision)return;
+ if(votes.normalization!=='fasta-minmax-v1')throw Error('Incompatible server version. Refresh and retry.');
+
+ if(species.some(sp=>!Array.isArray(votes[sp])||votes[sp].length!==part.length))throw Error('Incomplete response from the classifier.');
+ for(const row of assemble(part,votes)){row.batch=b+1;combined.push(row)}
+ }catch(error){
+  if(rev!==revision)return;
+  throw Error('Batch '+(b+1)+' of '+ranges.length+' failed. '+(error instanceof TypeError?'Connection unavailable. Retry the analysis.':error.message))
+ }
+ if(rev!==revision)return
+ }
+ expectedMs=0;phaseText.textContent='Preparing results…';
+ await new Promise(resolve=>setTimeout(resolve,35));if(rev!==revision)return;
+ all=combined;page=0;sortIndex=-1;sortSign=1;updateSort();
+ let missing=species.filter((sp,i)=>all.some(a=>a[i+3]==='N/A'));
+ document.getElementById('sourceFasta').textContent=inputName||'Pasted FASTA';
+ stats.textContent=all.length+' sequences · '+(multi?ranges.length+' batches · Min–Max per batch':'FASTA-wide Min–Max')+' · '+(8-missing.length)+' of 8 species complete';
+ msg.textContent=missing.length?'No complete prediction for '+missing.join(', ')+'. Retry the analysis.':data.every(r=>r[2]===data[0][2])?'Only one distinct peptide. All 57 normalized values are zero. These calls are not informative.':'';
+ if(multi){
+  msg.textContent='Each batch was normalized independently. Predictions may vary with batch composition.';
+  if(constant.length)msg.textContent+=' Only one distinct peptide in batch '+constant.join(', ')+'. Its normalized features are all zero. Interpret these calls with caution.'
+ }
+ overview.hidden=results.hidden=false;overviewDraw();if(multi)totalRecords.textContent+=" · "+ranges.length+" batches (Min–Max per batch)";draw();const duration=endTimer(true);previousRun={ms:duration,n:data.length,pep};
+ stats.textContent+=' · '+clockText.textContent;
+ overview.scrollIntoView({behavior:'smooth'})
+ }catch(e){if(rev===revision)endTimer(false);if(rev===revision)msg.textContent=e instanceof TypeError?'Cloud service unavailable. Please retry after the server starts.':e.message}
+ finally{run.disabled=false}
+};
+csv.onclick=()=>{
+ const chunks=['\ufeff'];for(let offset=0;offset<all.length;offset+=5000){
+ let lines=[[...headers,...species.map(s=>s+'_TRUE_votes'),'Input FASTA','Batch'],...all.slice(offset,offset+5000).map(r=>[...displayOrder.map(i=>i<3?r[i]:r[i].split(' ')[0]),...r.slice(3,11).map(v=>v.split(' ')[1]?.split('/')[0]??''),inputName||'Pasted FASTA',String(r.batch)])];if(offset)lines.shift();
+ let csvText=lines.map(r=>r.map(v=>'"'+(/^[=+@-]/.test(v)?"'":'')+v.replaceAll('"','""')+'"').join(',')).join('\r\n');
+ chunks.push(csvText+"\r\n")}
+ let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(chunks,{type:'text/csv'}));a.download=(inputName.replace(/\.[^.]+$/,'')||'ORFability')+'_8_species.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+}
