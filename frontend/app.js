@@ -77,6 +77,13 @@ function overviewDraw(){
  totalRecords.textContent='Total sequences: '+all.length.toLocaleString()+' · '+nSpecies+' species · 11 models per species';
  for(const i of order){
   const tr=counts.insertRow(),{n}=summarize(all,i);
+  for(const filter of csvFilters){
+   if(filter.index!==i)continue;
+   const count=n[filter.value==='TRUE'?0:1];
+   const button=document.getElementById(filter.id);
+   button.textContent=columns[i]+' '+filter.value+' ('+count.toLocaleString()+') ↓';
+   button.disabled=count===0;
+  }
   [columns[i]+(i===consensusIndex?' (≥5/'+nSpecies+')':i===consensusIndex+1?' ('+nSpecies+'/'+nSpecies+')':''),all.length,...n].forEach(v=>tr.insertCell().textContent=v.toLocaleString())
  }
  rule.selectedIndex=0;measure.selectedIndex=0;resetRange()
@@ -411,10 +418,24 @@ run.onclick=async()=>{
  }catch(e){if(rev===revision)endTimer(false);if(rev===revision)msg.textContent=e instanceof TypeError?'Cloud service unavailable. Please retry after the server starts.':e.message}
  finally{run.disabled=false}
 };
-csv.onclick=()=>{
+const csvFilters=[
+ {id:'conservativeTrue',index:consensusIndex+1,value:'TRUE'},
+ {id:'consensusTrue',index:consensusIndex,value:'TRUE'},
+ {id:'conservativeFalse',index:consensusIndex+1,value:'FALSE'}
+];
+function downloadCsv(filter){
+ const suffix=filter?'_'+columns[filter.index]+'_'+filter.value:'';
  const chunks=['\ufeff'];for(let offset=0;offset<all.length;offset+=5000){
- let lines=[[...headers,...species.map(s=>s+'_TRUE_votes'),'Input FASTA','Batch'],...all.slice(offset,offset+5000).map(r=>[...displayOrder.map(i=>i<3?r[i]:r[i].split(' ')[0]),...r.slice(3,consensusIndex).map(v=>v.split(' ')[1]?.split('/')[0]??''),inputName||'Pasted FASTA',String(r.batch)])];if(offset)lines.shift();
+ let rows=all.slice(offset,offset+5000);
+ if(filter)rows=rows.filter(row=>row[filter.index]===filter.value);
+ if(offset && !rows.length)continue;
+ let lines=[[...headers,...species.map(s=>s+'_TRUE_votes'),'Input FASTA','Batch'],...rows.map(r=>[...displayOrder.map(i=>i<3?r[i]:r[i].split(' ')[0]),...r.slice(3,consensusIndex).map(v=>v.split(' ')[1]?.split('/')[0]??''),inputName||'Pasted FASTA',String(r.batch)])];if(offset)lines.shift();
  let csvText=lines.map(r=>r.map(v=>'"'+(/^[=+@-]/.test(v)?"'":'')+v.replaceAll('"','""')+'"').join(',')).join('\r\n');
  chunks.push(csvText+"\r\n")}
- let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(chunks,{type:'text/csv'}));a.download=(inputName.replace(/\.[^.]+$/,'')||'ORFability')+'_'+nSpecies+'_species.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+ let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(chunks,{type:'text/csv'}));a.download=(inputName.replace(/\.[^.]+$/,'')||'ORFability')+'_'+nSpecies+'_species'+suffix+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+}
+
+document.getElementById('csv').onclick=()=>downloadCsv();
+for(const filter of csvFilters){
+ document.getElementById(filter.id).onclick=()=>downloadCsv(filter);
 }
