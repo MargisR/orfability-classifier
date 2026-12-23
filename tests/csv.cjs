@@ -8,7 +8,7 @@ const js=fs.readFileSync(__dirname+'/../frontend/app.js','utf8');
   const ctx={seven,all,inputName:'sample.fa',Blob,URL:{createObjectURL:b=>b},setTimeout(){},
    document:{getElementById:id=>buttons[id]??={},createElement:()=>a}};
   vm.runInNewContext(js.slice(js.indexOf('const species='),js.indexOf('for(const i of order)rule'))+js.slice(js.indexOf('function csvField(')),ctx);
-  for(const [id,ids] of Object.entries({csv:null,conservativeTrue:['A'],consensusTrue:['A','B'],conservativeFalse:['B','C']})){
+  for(const [id,ids] of Object.entries({csv:null,strictTrue:['A'],majorityTrue:['A','B'],strictFalse:['B','C']})){
    buttons[id].onclick();
    const lines=(await a.href.text()).trim().split('\r\n');
    assert.match(lines.shift(),/FASTA header/);

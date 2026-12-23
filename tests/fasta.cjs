@@ -19,6 +19,11 @@ const {readFasta,peptideBody,FASTA_LIMIT}=new Function(
  assert.deepEqual(result.duplicates,[['one.fa','repeat','one.fa','first'],['two.fa','other','one.fa','first']]);
  assert.deepEqual(result.data.map(r=>r[3]),['one.fa','two.fa']);
  assert.deepEqual(JSON.parse(await peptideBody(result.data).text()),['MK','MA']);
+ const retained=await readFasta([a,b],true,[],FASTA_LIMIT,false);
+ assert.deepEqual(retained.duplicates,result.duplicates);
+ assert.deepEqual(retained.skipped,['bad']);
+ assert.deepEqual(retained.data.map(r=>r[0]),['first','repeat','other','first']);
+ assert.deepEqual(JSON.parse(await peptideBody(retained.data).text()),['MK','MK','MK','MA']);
  const orfs=await readFasta([new Blob(['>a\nATGGCTTAA\n>b\nAUGGCUUAA\n>c\nATGGCCTAA'])],false,[]);
  assert.deepEqual(orfs.data.map(r=>r[2]),['MA','MA']);
  assert.equal(orfs.duplicates.length,1);

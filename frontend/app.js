@@ -31,7 +31,7 @@ function parse(s,pep,skipped=[]){
 }
 const species=['Scer','Anig','Cele','Dmel','Atha','Osat','Drer','Hsap'];
 if(seven)species.pop();
-const nSpecies=species.length,consensusIndex=3+nSpecies;
+const nSpecies=species.length,majorityIndex=3+nSpecies;
 function translate(s,id){
  const fail=()=>{throw Error('Incomplete or invalid ORF: '+id+' · Expected ATG/AUG, full codons and one terminal stop.')};
  if(s.length<6||s.length%3||!s.startsWith('ATG'))fail();
@@ -50,13 +50,13 @@ function assemble(data,votes){
   const cells=species.map(sp=>{let v=votes[sp]?.[i];return voteLabels[v]??'N/A'});
   const yes=cells.filter(c=>c.startsWith('TRUE')).length;
   const no=cells.filter(c=>c.startsWith('FALSE')).length;
-  const consensus=yes>=5?'TRUE':no>nSpecies-5?'FALSE':'N/A';
-  const conservative=no>0?'FALSE':yes===nSpecies?'TRUE':'N/A';
-  return [id,s,p,...cells,consensus,conservative]
+  const majority=yes>=5?'TRUE':no>nSpecies-5?'FALSE':'N/A';
+  const strict=no>0?'FALSE':yes===nSpecies?'TRUE':'N/A';
+  return [id,s,p,...cells,majority,strict]
  })
 }
-const columns=['FASTA header','Input sequence','Peptide',...species,'Consensus','Conservative'];
-const order=[consensusIndex,consensusIndex+1,...species.map((_,i)=>3+i)];
+const columns=['FASTA header','Input sequence','Peptide',...species,'Majority','Strict'];
+const order=[majorityIndex,majorityIndex+1,...species.map((_,i)=>3+i)];
 const displayOrder=[0,2,...order,1];
 const headers=displayOrder.map(i=>columns[i]);
 for(const i of order)rule.add(new Option(columns[i],String(i)));
@@ -84,7 +84,7 @@ function overviewDraw(){
    button.textContent=columns[i]+' '+filter.value+' ('+count.toLocaleString()+') ↓';
    button.disabled=count===0;
   }
-  [columns[i]+(i===consensusIndex?' (≥5/'+nSpecies+')':i===consensusIndex+1?' ('+nSpecies+'/'+nSpecies+')':''),all.length,...n].forEach(v=>tr.insertCell().textContent=v.toLocaleString())
+  [columns[i]+(i===majorityIndex?' (≥5/'+nSpecies+')':i===majorityIndex+1?' ('+nSpecies+'/'+nSpecies+')':''),all.length,...n].forEach(v=>tr.insertCell().textContent=v.toLocaleString())
  }
  rule.selectedIndex=0;measure.selectedIndex=0;resetRange()
 }
@@ -330,7 +330,7 @@ async function recordEnd(blob,start,limit){
  }
  return start;
 }
-async function readFasta(files,pep,skipped,limit=FASTA_LIMIT){
+async function readFasta(files,pep,skipped,limit=FASTA_LIMIT,remove=true){
  const ranges=[],data=[];
  let first=0,bytes=0;
  const seen=new Map(),duplicates=[];
@@ -350,10 +350,10 @@ async function readFasta(files,pep,skipped,limit=FASTA_LIMIT){
     const kept=seen.get(v);
     if(kept!==undefined){
      duplicates.push([source,id,data[kept][3],data[kept][0]]);
-     continue;
+     if(remove)continue;
     }
     const peptide=pep?v:translate(v,id);
-    seen.set(v,data.length);
+    if(kept===undefined)seen.set(v,data.length);
     // ASCII peptide plus JSON quotes and separator. Read boundaries do not split batches.
     const size=peptide.length+3;
     if(data.length-first===BATCH_SIZE || bytes+size>FASTA_LIMIT){
@@ -372,7 +372,7 @@ async function readFasta(files,pep,skipped,limit=FASTA_LIMIT){
  if(first<data.length)ranges.push([first,data.length]);
 
  if(!data.length)throw Error('No valid peptides. All records contain X (unknown amino acid).');
- return {ranges,data,duplicates,skipped};
+ return {ranges,data,duplicates,skipped,remove};
 }
 function peptideBody(part){
  const chunks=['['];
@@ -384,22 +384,23 @@ function peptideBody(part){
  return new Blob(chunks,{type:'application/json'});
 }
 function reviewSequences(result){
- const {data,duplicates,skipped}=result;
+ const {data,duplicates,skipped,remove}=result;
+ const label=remove?' unique sequences':' sequences';
  const count=n=>n.toLocaleString('en-US');
  document.getElementById('reviewStats').textContent=[
-  count(data.length+duplicates.length+skipped.length)+' input records',
-  count(duplicates.length)+' duplicates removed',
+  count(data.length+(remove?duplicates.length:0)+skipped.length)+' input records',
+  count(duplicates.length)+(remove?' duplicates removed':' duplicates retained'),
   count(skipped.length)+' skipped (X)',
-  count(data.length)+' unique sequences to classify'
+  count(data.length)+label+' to classify'
  ].join(' · ');
- document.getElementById('reviewNote').textContent='The first occurrence of each sequence is kept across all files. Headers are ignored when comparing sequences. No data has been sent yet.';
+ document.getElementById('reviewNote').textContent=(remove?'Only the first occurrence across all files will be classified.':'All valid records will be classified, including duplicates.')+' No data has been sent yet.';
  dupButton.hidden=!duplicates.length;
  dupButton.onclick=()=>downloadDuplicates(duplicates);
  panel.hidden=false;
- run.textContent='Classify '+count(data.length)+' unique sequences →';
+ run.textContent='Classify '+count(data.length)+label+' →';
 }
 function downloadDuplicates(rows){
- const chunks=['\ufeff"Removed file","Removed header","Kept file","Kept header"\r\n'];
+ const chunks=['\ufeff"Duplicate file","Duplicate header","First file","First header"\r\n'];
  for(let i=0;i<rows.length;i+=5000)chunks.push(rows.slice(i,i+5000).map(row=>row.map(csvField).join(',')).join('\r\n')+'\r\n');
  const link=document.createElement('a');
  link.href=URL.createObjectURL(new Blob(chunks,{type:'text/csv'}));
@@ -414,7 +415,7 @@ run.onclick=async()=>{
   run.disabled=true;run.textContent='Checking sequences…';
   try{
    const files=selectedFiles.length?selectedFiles:[new Blob([seq.value])];
-   const result=await readFasta(files,typeIn.selectedIndex,[]);
+   const result=await readFasta(files,typeIn.selectedIndex,[],FASTA_LIMIT,document.getElementById('removeDuplicates').checked);
    if(current!==revision)return;
    prepared=result;
    reviewSequences(result);
@@ -423,9 +424,9 @@ run.onclick=async()=>{
   }finally{run.disabled=false}
   return;
  }
- const {data,ranges,skipped}=prepared;
+ const {data,ranges,skipped,remove}=prepared;
  prepared=null;
- document.getElementById('reviewNote').textContent='Only the first occurrence of each sequence was retained.';
+ document.getElementById('reviewNote').textContent=remove?'Only the first occurrence of each sequence was retained.':'All valid records were retained, including duplicates.';
  run.textContent='Classify sequences →';
  let rev=revision;run.disabled=true;track.hidden=false;startTimer();
  try{
@@ -482,9 +483,9 @@ run.onclick=async()=>{
 };
 function csvField(v){return '"'+(/^[=+@-]/.test(v)?"'":'')+v.replaceAll('"','""')+'"'}
 const csvFilters=[
- {id:'conservativeTrue',index:consensusIndex+1,value:'TRUE'},
- {id:'consensusTrue',index:consensusIndex,value:'TRUE'},
- {id:'conservativeFalse',index:consensusIndex+1,value:'FALSE'}
+ {id:'strictTrue',index:majorityIndex+1,value:'TRUE'},
+ {id:'majorityTrue',index:majorityIndex,value:'TRUE'},
+ {id:'strictFalse',index:majorityIndex+1,value:'FALSE'}
 ];
 function downloadCsv(filter){
  const suffix=filter?'_'+columns[filter.index]+'_'+filter.value:'';
@@ -492,7 +493,7 @@ function downloadCsv(filter){
  let rows=all.slice(offset,offset+5000);
  if(filter)rows=rows.filter(row=>row[filter.index]===filter.value);
  if(offset && !rows.length)continue;
- let lines=[[...headers,...species.map(s=>s+'_TRUE_votes'),'Input FASTA','Batch'],...rows.map(r=>[...displayOrder.map(i=>i<3?r[i]:r[i].split(' ')[0]),...r.slice(3,consensusIndex).map(v=>v.split(' ')[1]?.split('/')[0]??''),r.source||inputName||'Pasted FASTA',String(r.batch)])];if(offset)lines.shift();
+ let lines=[[...headers,...species.map(s=>s+'_TRUE_votes'),'Input FASTA','Batch'],...rows.map(r=>[...displayOrder.map(i=>i<3?r[i]:r[i].split(' ')[0]),...r.slice(3,majorityIndex).map(v=>v.split(' ')[1]?.split('/')[0]??''),r.source||inputName||'Pasted FASTA',String(r.batch)])];if(offset)lines.shift();
  let csvText=lines.map(r=>r.map(csvField).join(',')).join('\r\n');
  chunks.push(csvText+"\r\n")}
  let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(chunks,{type:'text/csv'}));a.download=(inputName.replace(/\.[^.]+$/,'')||'ORFability')+'_'+nSpecies+'_species'+suffix+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)

@@ -98,3 +98,6 @@ td:last-child{font-family:monospace}
 
 #filename,#reviewPanel{overflow-wrap:anywhere}
 #duplicatesCsv{margin-top:12px}
+
+.duplicate-option{display:flex;align-items:center;gap:9px;cursor:pointer;margin:14px 0}
+#removeDuplicates{width:17px;height:17px;margin:0;accent-color:var(--fire);cursor:pointer}

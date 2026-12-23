@@ -1,6 +1,6 @@
 # ORFability Classifier
 
-Interface estática e API Python para classificar FASTA de peptídeos ou ORFs completas com 11 modelos por espécie. A regra por espécie é 6/11, Consensus exige 5/8 e Conservative exige 8/8. A interface processa até 100.000 sequências válidas por lote, na ordem do FASTA. O limite de 600 MB por requisição pode reduzir o tamanho do lote. A normalização Min–Max ocorre em cada lote, portanto a ordem das sequências pode mudar as chamadas.
+Interface estática e API Python para classificar FASTA de peptídeos ou ORFs completas com 11 modelos por espécie. A regra por espécie é 6/11, Majority exige 5/8 e Strict exige 8/8. A interface processa até 100.000 sequências válidas por lote, na ordem do FASTA. O limite de 600 MB por requisição pode reduzir o tamanho do lote. A normalização Min–Max ocorre em cada lote, portanto a ordem das sequências pode mudar as chamadas.
 
 ## Organização
 
@@ -32,7 +32,7 @@ python scripts/local.py --seven
 
 Abra http://127.0.0.1:3007 no computador local. A API usa a porta 8767. A análise funciona offline e verifica o SHA-256 dos sete arquivos distribuídos antes de carregar os modelos. Só execute PKL de procedência confiável. Esta edição ignora ORF_MODELS e usa exclusivamente backend/weights7.
 
-As espécies são Scer, Anig, Cele, Dmel, Atha, Osat e Drer, com 11 classificadores cada. TRUE exige 6 de 11 votos por espécie. Consensus exige pelo menos 5 de 7 espécies e Conservative exige 7 de 7. Os resultados podem diferir da versão completa. Para testar com as portas livres, use python scripts/local.py --seven --test.
+As espécies são Scer, Anig, Cele, Dmel, Atha, Osat e Drer, com 11 classificadores cada. TRUE exige 6 de 11 votos por espécie. Majority exige pelo menos 5 de 7 espécies e Strict exige 7 de 7. Os resultados podem diferir da versão completa. Para testar com as portas livres, use python scripts/local.py --seven --test.
 
 ## Uso local com oito espécies (requer Hsap)
 
