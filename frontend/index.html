@@ -1,7 +1,16 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ORFability Classifier</title>
 <link rel="stylesheet" href="styles.css">
-<header><nav><b><em>▰</em> ORF<em>ability</em></b><a href="#method" onclick="method.open=true">Method guide ↗</a></nav></header>
-<main><section><div><strong>SEQUENCE ANALYSIS</strong><h1>ORFability Classifier</h1><p>Classify peptides and complete ORFs across <span class="nSpecies">eight</span> species.</p></div><svg viewBox="0 0 350 130" id="helix" aria-hidden="true"></svg></section>
+<header>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
+<filter id="labecTint" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.42 0.22 0.08 0 0.29  0.04 0.30 0.10 0 0.70  0.35 0.04 0.28 0 0.62  0 0 0 1 0"/></filter>
+</defs></svg>
+<nav>
+  <div class="brand"><img alt="LABEC" width="258" height="90" src="assets/labec.webp"><b>ORF<em>ability</em></b></div>
+  <a class="guide" href="#method" onclick="method.open=true">Method guide ↗</a>
+  <a class="university" href="https://www.ufrgs.br/" lang="pt-BR" aria-label="Universidade Federal do Rio Grande do Sul (UFRGS)">UFRGS<span>Universidade Federal do Rio Grande do Sul</span></a>
+</nav>
+</header>
+<main><section><div><strong>SEQUENCE ANALYSIS</strong><h1>ORFability Classifier</h1><p>Classify peptides and complete ORFs across <span class="nSpecies">eight</span> species.</p></div><img class="ribosome" src="assets/ribosome.svg" width="720" height="320" alt="Ribosome translating messenger RNA into a peptide"></section>
 <div class="grid"><article><h2>1 &nbsp; Sequence input</h2><label id="drop" for="file"><span style="font-size:30px">↥</span><br><span id="filename">Choose a FASTA file or drop it here</span><br><small>.fasta · .fa · .fna · .faa</small></label><input hidden style="display:none" type="file" id="file"><div class="row"><small>Or paste FASTA below</small><button id="sample">Load example</button></div><textarea id="seq" spellcheck="false" placeholder=">peptide_01&#10;MKTAYIAKQRQISFVK"></textarea></article>
 <article><h2>2 &nbsp; Analysis settings</h2><label>Sequence type<select id="typeIn"><option>Complete ORFs · DNA / RNA</option><option selected>Peptides</option></select></label><p><strong><span class="nSpecies">8</span> SPECIES · 11 MODELS EACH</strong></p><p>All <span class="nSpecies">eight</span> species use one Min–Max table per batch. Six or more TRUE votes out of eleven give a TRUE call.</p><p>FASTA files up to 600 MB run as one batch regardless of sequence count. Larger files are split between records. Results are combined. Each batch is normalized separately, so sequence order can affect predictions across batches.</p><small id="hint"></small></article></div>
 <div class="row"><small id="privacy">Cloud analysis · Peptide sequences are sent to Fly.io. Do not submit confidential data.</small><button id="run">Classify sequences →</button></div><div id="analysisTime" hidden>

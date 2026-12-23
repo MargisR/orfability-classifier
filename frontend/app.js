@@ -12,7 +12,6 @@ if(localMode){
  document.getElementById('method').querySelector('p').textContent='The local API processes peptides on this computer.';
 }
 
-for(let i=0;i<42;i++){let x=i*8+9,y=44*Math.sin(i*.22),z=65;helix.innerHTML+='<path stroke="#89371d" stroke-width="2" d="M'+x+' '+(z-y)+'v'+2*y+'"/>'+[1,-1].map(k=>'<circle cx="'+x+'" cy="'+(z+y*k)+'" r="3.6" fill="'+(k==1?'#ff952b':'#ff4039')+'"/>').join('')}
 const aa='ACDEFGHIKLMNPQRSTVWY',bases='TCAG',code='FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG';
 function parse(s,pep,skipped=[]){
  const records=[];
