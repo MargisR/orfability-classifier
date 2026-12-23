@@ -252,6 +252,55 @@ function draw(){
  pg.textContent='Page '+(page+1)+' of '+Math.ceil(all.length/100);prev.disabled=page===0;next.disabled=(page+1)*100>=all.length
 }
 prev.onclick=()=>{page--;draw()};next.onclick=()=>{page++;draw()};
+const transientStatus=new Set([408,502,503,504]);
+const retryDelay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+
+async function waitForServer(rev){
+ const deadline=Date.now()+90000;
+ phaseText.textContent='Starting analysis server…';
+ while(rev===revision && Date.now()<deadline){
+  try{
+   const res=await fetch(apiBase+'/health',{
+    cache:'no-store',signal:AbortSignal.timeout(Math.max(1,Math.min(10000,deadline-Date.now())))
+   });
+   if(res.ok){
+    if((await res.json()).ready===true)return;
+   }else if(!transientStatus.has(res.status)){
+    throw Error('Server readiness check failed (HTTP '+res.status+').');
+   }
+  }catch(error){
+   if(!(error instanceof TypeError) && error.name!=='TimeoutError')throw error;
+  }
+  if(rev!==revision)return;
+  await retryDelay(Math.min(3000,Math.max(0,deadline-Date.now())));
+ }
+ if(rev===revision)throw Error('Analysis server unavailable after 90 seconds. Please try again later.');
+}
+
+async function predictBatch(body,rev){
+ const label=phaseText.textContent;
+ for(let attempt=0;attempt<=2;attempt++){
+  if(rev!==revision)return;
+  if(attempt){
+   phaseText.textContent='Retrying connection ('+attempt+'/2)…';
+   await retryDelay(3000*attempt);
+   if(rev!==revision)return;
+   await waitForServer(rev);
+   if(rev!==revision)return;
+   phaseText.textContent=label;
+  }
+  try{
+   const res=await fetch(apiBase+'/predict',{method:'POST',headers:{'Content-Type':'application/json'},body});
+   if(res.ok)return await res.json();
+   if(!transientStatus.has(res.status))throw Error(res.status===413?'Batch exceeds the server limit.':'Engine error (HTTP '+res.status+').');
+   if(attempt===2)throw Error('Server unavailable after two retries (HTTP '+res.status+').');
+  }catch(error){
+   if(!(error instanceof TypeError))throw error;
+   if(attempt===2)throw Error('Connection unavailable after two retries. Please try again later.');
+  }
+ }
+}
+
 const FASTA_LIMIT=600_000_000;
 const BATCH_SIZE=100_000;
 // Find the last header starting at or before the byte limit, without decoding the entire file.
@@ -317,6 +366,8 @@ run.onclick=async()=>{
  if(rev!==revision)return;
  const warning=skipped.length?'Skipped '+skipped.length+' peptides containing X (unknown amino acid): '+skipped.slice(0,10).join(', ')+(skipped.length>10?'…':'.'):'';
  if(warning)msg.textContent=warning;
+ await waitForServer(rev);
+ if(rev!==revision)return;
  const combined=[],constant=[];
  const multi=ranges.length>1;
  for(let b=0;b<ranges.length;b++){
@@ -331,9 +382,7 @@ run.onclick=async()=>{
   expectedMs=previousRun.ms;track.className='';elapsedTime()
  }
  try{
- let res=await fetch(apiBase+'/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:peptideBody(part)});
- if(res.status===503)throw Error("Server busy or starting. Please retry shortly.");if(!res.ok)throw Error(res.status===413?'Batch exceeds the server limit.':'Engine error. Retry the analysis.');
- let votes=await res.json();if(rev!==revision)return;
+ const votes=await predictBatch(peptideBody(part),rev);if(rev!==revision)return;
  if(votes.normalization!=='fasta-minmax-v1')throw Error('Incompatible server version. Refresh and retry.');
 
  if(species.some(sp=>!Array.isArray(votes[sp])||votes[sp].length!==part.length))throw Error('Incomplete response from the classifier.');
