@@ -14,7 +14,23 @@ if(localMode){
 
 for(let i=0;i<42;i++){let x=i*8+9,y=44*Math.sin(i*.22),z=65;helix.innerHTML+='<path stroke="#89371d" stroke-width="2" d="M'+x+' '+(z-y)+'v'+2*y+'"/>'+[1,-1].map(k=>'<circle cx="'+x+'" cy="'+(z+y*k)+'" r="3.6" fill="'+(k==1?'#ff952b':'#ff4039')+'"/>').join('')}
 const aa='ACDEFGHIKLMNPQRSTVWY',bases='TCAG',code='FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG';
-function parse(s,pep){let a=s.trim().split(/^>/m);if(a.shift()||!a.length)throw Error('Provide FASTA records beginning with >.');return a.map(t=>{let [id,...lines]=t.split(/\r?\n/),v=lines.join('').replace(/\s/g,'').toUpperCase();v=pep?v.replace(/\*$/,''):v.replaceAll('U','T');if(!id.trim()||!v||!(pep?/^[ACDEFGHIKLMNPQRSTVWY]+$/:/^[ACGT]+$/).test(v))throw Error('Invalid FASTA record: '+id);return [id.trim(),v,lines.join("").replace(/\s/g,"").toUpperCase()]})}
+function parse(s,pep,skipped=[]){
+ const records=[];
+ if(!s.trimStart().startsWith('>'))throw Error('Provide FASTA records beginning with >.');
+ for(const match of s.trimStart().matchAll(/^>([^\r\n]*)((?:\r?\n(?!>)[^\r\n]*)*)/gm)){
+  const id=match[1].trim(),original=match[2].replace(/\s/g,'').toUpperCase();
+  const v=pep?original.replace(/\*$/,''):original.replaceAll('U','T');
+  if(id && pep && v.includes('X') && /^[ACDEFGHIKLMNPQRSTVWYX]+$/.test(v)){
+   skipped.push(id.split(/\s/,1)[0]);
+   continue;
+  }
+  if(!id||!v||!(pep?/^[ACDEFGHIKLMNPQRSTVWY]+$/:/^[ACGT]+$/).test(v))
+   throw Error('Invalid FASTA record: '+id);
+  records.push([id,v,original]);
+ }
+ if(!records.length)throw Error('No valid peptides. All records contain X (unknown amino acid).');
+ return records;
+}
 const species=['Scer','Anig','Cele','Dmel','Atha','Osat','Drer','Hsap'];
 if(seven)species.pop();
 const nSpecies=species.length,consensusIndex=3+nSpecies;
@@ -191,10 +207,18 @@ function reset(){clearInterval(tickId);timerPanel.hidden=true;revision++;overvie
 document.oninput=e=>{if(!overview.contains(e.target))reset()};
 typeIn.onchange=()=>{reset();seq.placeholder=typeIn.selectedIndex?'>peptide_01\nMKTAYIAKQRQISFVK':'>orf_01\nATGGCTGAAGGTTTCTAA';hint.textContent=typeIn.selectedIndex?'One peptide per FASTA record.':'One complete ORF per record, including the stop codon.'}
 typeIn.onchange();
-async function readFile(f){if(f){reset();seq.value=await f.text();filename.textContent=inputName=f.name}}
+let selectedFile=null;
+function readFile(f){
+ if(!f)return;
+ reset();
+ selectedFile=f;
+ seq.value='';
+ file.value='';
+ filename.textContent=inputName=f.name;
+}
 file.onchange=()=>readFile(file.files[0]);drop.ondragover=e=>e.preventDefault();drop.ondrop=e=>{e.preventDefault();readFile(e.dataTransfer.files[0])};
-seq.oninput=()=>{inputName='';filename.textContent='Choose a FASTA file or drop it here'};
-sample.onclick=()=>{reset();seq.oninput();inputName="Example.fasta";seq.value=typeIn.selectedIndex?'>Seq1\nMKRRPW\n>Seq2\nMRMPIRLWKR\n>Seq3\nMLGTRKRRLI\n>Seq4\nMRLKLC\n>Seq5\nMEESENADS':'>orf_01\nATGGCTGAAGGTTTCTAA\n>orf_02\nAUGGUAGCUUUUGAAUGA'};
+seq.oninput=()=>{selectedFile=null;inputName='';filename.textContent='Choose a FASTA file or drop it here'};
+sample.onclick=()=>{const example=typeIn.selectedIndex?'>Seq1\nMKRRPW\n>Seq2\nMRMPIRLWKR\n>Seq3\nMLGTRKRRLI\n>Seq4\nMRLKLC\n>Seq5\nMEESENADS':'>orf_01\nATGGCTGAAGGTTTCTAA\n>orf_02\nAUGGUAGCUUUUGAAUGA';readFile(new File([example],'Example.fasta'))};
 let sortIndex=-1,sortSign=1;
 const naturalOrder=new Intl.Collator('en',{numeric:true,sensitivity:'base'});
 const sortHeads=headers.map((name,pos)=>{
@@ -248,7 +272,12 @@ run.onclick=async()=>{
  try{
  await new Promise(resolve=>setTimeout(resolve,35));if(rev!==revision)return;
  let pep=typeIn.selectedIndex;
- let data=parse(seq.value,pep).map(([id,s,original])=>[id,original,pep?s:translate(s,id)]);
+ const source=selectedFile?await selectedFile.text():seq.value;
+ if(rev!==revision)return;
+ const skipped=[];
+ let data=parse(source,pep,skipped).map(([id,s,original])=>[id,original,pep?s:translate(s,id)]);
+ const warning=skipped.length?'Skipped '+skipped.length+' peptides containing X (unknown amino acid): '+skipped.slice(0,10).join(', ')+(skipped.length>10?'…':'.'):'';
+ if(warning)msg.textContent=warning;
  const ranges=planBatches(data),combined=[],constant=[];
  const multi=ranges.length>1;
  for(let b=0;b<ranges.length;b++){
@@ -258,7 +287,7 @@ run.onclick=async()=>{
  if(multi){
   const pct=Math.floor(start*100/data.length);
   track.className='';fillBar.style.width=pct+'%';track.setAttribute('aria-valuenow',pct);
-  msg.textContent='Min–Max is calculated separately for each batch. Predictions may vary with batch composition.'
+  msg.textContent=warning+' Min–Max is calculated separately for each batch. Predictions may vary with batch composition.'
  }else if(previousRun&&previousRun.pep===pep&&Math.abs(previousRun.n-data.length)<=data.length*.1){
   expectedMs=previousRun.ms;track.className='';elapsedTime()
  }
@@ -287,7 +316,8 @@ run.onclick=async()=>{
   msg.textContent='Each batch was normalized independently. Predictions may vary with batch composition.';
   if(constant.length)msg.textContent+=' Only one distinct peptide in batch '+constant.join(', ')+'. Its normalized features are all zero. Interpret these calls with caution.'
  }
- overview.hidden=results.hidden=false;overviewDraw();if(multi)totalRecords.textContent+=" · "+ranges.length+" batches (Min–Max per batch)";draw();const duration=endTimer(true);previousRun={ms:duration,n:data.length,pep};
+ if(warning)msg.textContent=warning+' '+msg.textContent;
+ overview.hidden=results.hidden=false;overviewDraw();if(warning)totalRecords.textContent+=' · '+skipped.length+' skipped (X)';if(multi)totalRecords.textContent+=" · "+ranges.length+" batches (Min–Max per batch)";draw();const duration=endTimer(true);previousRun={ms:duration,n:data.length,pep};
  stats.textContent+=' · '+clockText.textContent;
  overview.scrollIntoView({behavior:'smooth'})
  }catch(e){if(rev===revision)endTimer(false);if(rev===revision)msg.textContent=e instanceof TypeError?'Cloud service unavailable. Please retry after the server starts.':e.message}
