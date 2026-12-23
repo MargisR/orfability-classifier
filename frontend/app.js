@@ -253,6 +253,7 @@ function draw(){
 }
 prev.onclick=()=>{page--;draw()};next.onclick=()=>{page++;draw()};
 const FASTA_LIMIT=600_000_000;
+const BATCH_SIZE=100_000;
 // Find the last header starting at or before the byte limit, without decoding the entire file.
 async function recordEnd(blob,start,limit){
  const stop=start+limit;
@@ -268,21 +269,31 @@ async function recordEnd(blob,start,limit){
 }
 async function readFasta(blob,pep,skipped,limit=FASTA_LIMIT){
  const ranges=[],data=[];
+ let first=0,bytes=0;
  for(let start=0;start<blob.size;){
   const end=await recordEnd(blob,start,limit);
   if(end===start)throw Error('One FASTA record exceeds 600 MB or the file lacks FASTA headers.');
-  const first=data.length;
   // Smaller reads avoid browser string limits. They never define normalization groups.
   while(start<end){
    let size=Math.min(16_000_000,end-start),next;
    while(!(next=await recordEnd(blob.slice(start,end),0,size)))size=Math.min(size*2,end-start);
    const text=await blob.slice(start,start+next).text();
-   for(const [id,v,original] of parse(text,pep,skipped))
-    data.push([id,original,pep?v:translate(v,id)]);
+   for(const [id,v,original] of parse(text,pep,skipped)){
+    const peptide=pep?v:translate(v,id);
+    // ASCII peptide plus JSON quotes and separator. Read boundaries do not split batches.
+    const size=peptide.length+3;
+    if(data.length-first===BATCH_SIZE || bytes+size>FASTA_LIMIT){
+     ranges.push([first,data.length]);
+     first=data.length;
+     bytes=0;
+    }
+    data.push([id,original,peptide]);
+    bytes+=size;
+   }
    start+=next;
   }
-  if(first<data.length)ranges.push([first,data.length]);
  }
+ if(first<data.length)ranges.push([first,data.length]);
  if(!blob.size)throw Error('Provide FASTA records beginning with >.');
  if(!data.length)throw Error('No valid peptides. All records contain X (unknown amino acid).');
  return {ranges,data};
