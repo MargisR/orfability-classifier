@@ -209,21 +209,28 @@ function endTimer(success){
  if(success){fillBar.style.width='100%';track.setAttribute('aria-valuenow','100')}
  return ms
 }
-function reset(){clearInterval(tickId);timerPanel.hidden=true;revision++;overview.hidden=results.hidden=true;msg.textContent='';all=[]}
+let prepared=null,selectedFiles=[];
+const panel=document.getElementById('reviewPanel'),dupButton=document.getElementById('duplicatesCsv');
+function reset(){
+ prepared=null;panel.hidden=true;dupButton.onclick=null;run.textContent='Review sequences →';
+ clearInterval(tickId);timerPanel.hidden=true;revision++;overview.hidden=results.hidden=true;msg.textContent='';all=[]}
 document.oninput=e=>{if(!overview.contains(e.target))reset()};
 typeIn.onchange=()=>{reset();seq.placeholder=typeIn.selectedIndex?'>peptide_01\nMKTAYIAKQRQISFVK':'>orf_01\nATGGCTGAAGGTTTCTAA';hint.textContent=typeIn.selectedIndex?'One peptide per FASTA record.':'One complete ORF per record, including the stop codon.'}
 typeIn.onchange();
-let selectedFile=null;
-function readFile(f){
- if(!f)return;
+function readFile(f){readFiles([f])}
+function readFiles(files){
+ if(!files.length)return;
+ selectedFiles=Array.from(files);
  reset();
- selectedFile=f;
  seq.value='';
  file.value='';
- filename.textContent=inputName=f.name;
+ inputName=selectedFiles.length===1?selectedFiles[0].name:selectedFiles.length+' FASTA files';
+ filename.textContent=selectedFiles.map(f=>f.name).join(' · ');
 }
-file.onchange=()=>readFile(file.files[0]);drop.ondragover=e=>e.preventDefault();drop.ondrop=e=>{e.preventDefault();readFile(e.dataTransfer.files[0])};
-seq.oninput=()=>{selectedFile=null;inputName='';filename.textContent='Choose a FASTA file or drop it here'};
+file.onchange=()=>readFiles(file.files);
+drop.ondragover=e=>e.preventDefault();
+drop.ondrop=e=>{e.preventDefault();readFiles(e.dataTransfer.files)};
+seq.oninput=()=>{selectedFiles=[];inputName='';filename.textContent='Choose FASTA files or drop them here'};
 sample.onclick=()=>{const example=typeIn.selectedIndex?'>Seq1\nMKRRPW\n>Seq2\nMRMPIRLWKR\n>Seq3\nMLGTRKRRLI\n>Seq4\nMRLKLC\n>Seq5\nMEESENADS':'>orf_01\nATGGCTGAAGGTTTCTAA\n>orf_02\nAUGGUAGCUUUUGAAUGA';readFile(new File([example],'Example.fasta'))};
 let sortIndex=-1,sortSign=1;
 const naturalOrder=new Intl.Collator('en',{numeric:true,sensitivity:'base'});
@@ -323,9 +330,14 @@ async function recordEnd(blob,start,limit){
  }
  return start;
 }
-async function readFasta(blob,pep,skipped,limit=FASTA_LIMIT){
+async function readFasta(files,pep,skipped,limit=FASTA_LIMIT){
  const ranges=[],data=[];
  let first=0,bytes=0;
+ const seen=new Map(),duplicates=[];
+ for(const blob of files){
+ const source=blob.name||'Pasted FASTA';
+ if(!blob.size)throw Error(source+': Empty FASTA file.');
+ try{
  for(let start=0;start<blob.size;){
   const end=await recordEnd(blob,start,limit);
   if(end===start)throw Error('One FASTA record exceeds 600 MB or the file lacks FASTA headers.');
@@ -335,7 +347,13 @@ async function readFasta(blob,pep,skipped,limit=FASTA_LIMIT){
    while(!(next=await recordEnd(blob.slice(start,end),0,size)))size=Math.min(size*2,end-start);
    const text=await blob.slice(start,start+next).text();
    for(const [id,v,original] of parse(text,pep,skipped)){
+    const kept=seen.get(v);
+    if(kept!==undefined){
+     duplicates.push([source,id,data[kept][3],data[kept][0]]);
+     continue;
+    }
     const peptide=pep?v:translate(v,id);
+    seen.set(v,data.length);
     // ASCII peptide plus JSON quotes and separator. Read boundaries do not split batches.
     const size=peptide.length+3;
     if(data.length-first===BATCH_SIZE || bytes+size>FASTA_LIMIT){
@@ -343,16 +361,18 @@ async function readFasta(blob,pep,skipped,limit=FASTA_LIMIT){
      first=data.length;
      bytes=0;
     }
-    data.push([id,original,peptide]);
+    data.push([id,original,peptide,source]);
     bytes+=size;
    }
    start+=next;
   }
  }
+ }catch(error){throw Error(source+': '+error.message)}
+ }
  if(first<data.length)ranges.push([first,data.length]);
- if(!blob.size)throw Error('Provide FASTA records beginning with >.');
+
  if(!data.length)throw Error('No valid peptides. All records contain X (unknown amino acid).');
- return {ranges,data};
+ return {ranges,data,duplicates,skipped};
 }
 function peptideBody(part){
  const chunks=['['];
@@ -363,13 +383,54 @@ function peptideBody(part){
  chunks.push(']');
  return new Blob(chunks,{type:'application/json'});
 }
+function reviewSequences(result){
+ const {data,duplicates,skipped}=result;
+ const count=n=>n.toLocaleString('en-US');
+ document.getElementById('reviewStats').textContent=[
+  count(data.length+duplicates.length+skipped.length)+' input records',
+  count(duplicates.length)+' duplicates removed',
+  count(skipped.length)+' skipped (X)',
+  count(data.length)+' unique sequences to classify'
+ ].join(' · ');
+ document.getElementById('reviewNote').textContent='The first occurrence of each sequence is kept across all files. Headers are ignored when comparing sequences. No data has been sent yet.';
+ dupButton.hidden=!duplicates.length;
+ dupButton.onclick=()=>downloadDuplicates(duplicates);
+ panel.hidden=false;
+ run.textContent='Classify '+count(data.length)+' unique sequences →';
+}
+function downloadDuplicates(rows){
+ const chunks=['\ufeff"Removed file","Removed header","Kept file","Kept header"\r\n'];
+ for(let i=0;i<rows.length;i+=5000)chunks.push(rows.slice(i,i+5000).map(row=>row.map(csvField).join(',')).join('\r\n')+'\r\n');
+ const link=document.createElement('a');
+ link.href=URL.createObjectURL(new Blob(chunks,{type:'text/csv'}));
+ link.download='ORFability_duplicates.csv';
+ link.click();
+ setTimeout(()=>URL.revokeObjectURL(link.href),3000);
+}
 run.onclick=async()=>{
- reset();let rev=revision;run.disabled=true;track.hidden=false;startTimer();
+ if(!prepared){
+  reset();
+  const current=revision;
+  run.disabled=true;run.textContent='Checking sequences…';
+  try{
+   const files=selectedFiles.length?selectedFiles:[new Blob([seq.value])];
+   const result=await readFasta(files,typeIn.selectedIndex,[]);
+   if(current!==revision)return;
+   prepared=result;
+   reviewSequences(result);
+  }catch(error){
+   if(current===revision){msg.textContent=error.message;run.textContent='Review sequences →'}
+  }finally{run.disabled=false}
+  return;
+ }
+ const {data,ranges,skipped}=prepared;
+ prepared=null;
+ document.getElementById('reviewNote').textContent='Only the first occurrence of each sequence was retained.';
+ run.textContent='Classify sequences →';
+ let rev=revision;run.disabled=true;track.hidden=false;startTimer();
  try{
  await new Promise(resolve=>setTimeout(resolve,35));if(rev!==revision)return;
  let pep=typeIn.selectedIndex;
- const skipped=[];
- const {ranges,data}=await readFasta(selectedFile||new Blob([seq.value]),pep,skipped);
  if(rev!==revision)return;
  const warning=skipped.length?'Skipped '+skipped.length+' peptides containing X (unknown amino acid): '+skipped.slice(0,10).join(', ')+(skipped.length>10?'…':'.'):'';
  if(warning)msg.textContent=warning;
@@ -393,7 +454,8 @@ run.onclick=async()=>{
  if(votes.normalization!=='fasta-minmax-v1')throw Error('Incompatible server version. Refresh and retry.');
 
  if(species.some(sp=>!Array.isArray(votes[sp])||votes[sp].length!==part.length))throw Error('Incomplete response from the classifier.');
- for(const row of assemble(part,votes)){row.batch=b+1;combined.push(row)}
+ let pos=0;
+ for(const row of assemble(part,votes)){row.source=part[pos++][3];row.batch=b+1;combined.push(row)}
  }catch(error){
   if(rev!==revision)return;
   throw Error('Batch '+(b+1)+' of '+ranges.length+' failed. '+(error instanceof TypeError?'Connection unavailable. Retry the analysis.':error.message))
@@ -416,8 +478,9 @@ run.onclick=async()=>{
  stats.textContent+=' · '+clockText.textContent;
  overview.scrollIntoView({behavior:'smooth'})
  }catch(e){if(rev===revision)endTimer(false);if(rev===revision)msg.textContent=e instanceof TypeError?'Cloud service unavailable. Please retry after the server starts.':e.message}
- finally{run.disabled=false}
+ finally{run.disabled=false;run.textContent='Review sequences →'}
 };
+function csvField(v){return '"'+(/^[=+@-]/.test(v)?"'":'')+v.replaceAll('"','""')+'"'}
 const csvFilters=[
  {id:'conservativeTrue',index:consensusIndex+1,value:'TRUE'},
  {id:'consensusTrue',index:consensusIndex,value:'TRUE'},
@@ -429,8 +492,8 @@ function downloadCsv(filter){
  let rows=all.slice(offset,offset+5000);
  if(filter)rows=rows.filter(row=>row[filter.index]===filter.value);
  if(offset && !rows.length)continue;
- let lines=[[...headers,...species.map(s=>s+'_TRUE_votes'),'Input FASTA','Batch'],...rows.map(r=>[...displayOrder.map(i=>i<3?r[i]:r[i].split(' ')[0]),...r.slice(3,consensusIndex).map(v=>v.split(' ')[1]?.split('/')[0]??''),inputName||'Pasted FASTA',String(r.batch)])];if(offset)lines.shift();
- let csvText=lines.map(r=>r.map(v=>'"'+(/^[=+@-]/.test(v)?"'":'')+v.replaceAll('"','""')+'"').join(',')).join('\r\n');
+ let lines=[[...headers,...species.map(s=>s+'_TRUE_votes'),'Input FASTA','Batch'],...rows.map(r=>[...displayOrder.map(i=>i<3?r[i]:r[i].split(' ')[0]),...r.slice(3,consensusIndex).map(v=>v.split(' ')[1]?.split('/')[0]??''),r.source||inputName||'Pasted FASTA',String(r.batch)])];if(offset)lines.shift();
+ let csvText=lines.map(r=>r.map(csvField).join(',')).join('\r\n');
  chunks.push(csvText+"\r\n")}
  let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(chunks,{type:'text/csv'}));a.download=(inputName.replace(/\.[^.]+$/,'')||'ORFability')+'_'+nSpecies+'_species'+suffix+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
 }

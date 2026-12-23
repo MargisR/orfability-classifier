@@ -95,3 +95,6 @@ td:last-child{font-family:monospace}
 .csv-filters{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0}
 .csv-filters button{font-size:14px;padding:8px 12px}
 .csv-filters button:disabled{opacity:.55;cursor:default}
+
+#filename,#reviewPanel{overflow-wrap:anywhere}
+#duplicatesCsv{margin-top:12px}
