@@ -9,6 +9,19 @@ Interface estática e API Python para classificar FASTA de peptídeos ou ORFs co
 - scripts/ contém os servidores de desenvolvimento e a publicação no Fly.io.
 - tests/ contém os testes e votos de referência. Os sete modelos de espécie da edição local ficam em backend/weights7. O modelo humano Hsap permanece privado.
 
+## Desenvolvimento local (Windows, macOS e Linux)
+
+Requer Python 3.13 (as versões em backend/requirements.txt foram validadas nele). Um único comando serve para qualquer sistema, a partir de qualquer pasta:
+
+~~~shell
+python scripts/dev.py --seven     # macOS/Linux: python3.13 scripts/dev.py --seven
+                                  # Windows:     py -3.13 scripts/dev.py --seven
+~~~
+
+Na primeira execução o script cria .venv na raiz, instala as dependências (precisa de internet) e inicia o serviço. Nas seguintes só reinstala se backend/requirements.txt mudar. Todos os argumentos vão para scripts/local.py, então --test também funciona. Use --setup para apenas preparar o ambiente. Os arquivos IniciarLocal*.cmd continuam válidos no Windows, mas não são necessários.
+
+Sem --seven o script usa as oito espécies e exige o modelo Hsap, que é privado e não está no repositório. Aponte ORF_MODELS para a pasta com os oito PKL confiáveis: no PowerShell, $env:ORF_MODELS = "D:\Modelos\PKLs"; no macOS ou Linux, export ORF_MODELS=~/modelos/pkls.
+
 ## Local 7 — sete espécies, sem Hsap
 
 Após clonar o repositório, abra IniciarLocal7.cmd no Windows com Python 3.13 instalado. Na primeira execução, o instalador usa a internet para obter dependências se não encontrar um ambiente existente. Para iniciar manualmente em um ambiente com as dependências abaixo, execute:
