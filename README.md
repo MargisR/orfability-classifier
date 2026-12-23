@@ -7,9 +7,21 @@ Interface estática e API Python para classificar FASTA de peptídeos ou ORFs co
 - frontend/ contém HTML, CSS, JavaScript e as seis imagens institucionais.
 - backend/ contém a aplicação WSGI, cálculo dos descritores, manifesto SHA-256 dos modelos, Dockerfile e fly.toml.
 - scripts/ contém os servidores de desenvolvimento e a publicação no Fly.io.
-- tests/ contém os testes e votos de referência. Os oito PKL privados ficam fora do Git.
+- tests/ contém os testes e votos de referência. Os sete modelos de espécie da edição local ficam em backend/weights7. O modelo humano Hsap permanece privado.
 
-## Uso local
+## Local 7 — sete espécies, sem Hsap
+
+Após clonar o repositório, abra IniciarLocal7.cmd no Windows com Python 3.13 instalado. Na primeira execução, o instalador usa a internet para obter dependências se não encontrar um ambiente existente. Para iniciar manualmente em um ambiente com as dependências abaixo, execute:
+
+~~~shell
+python scripts/local.py --seven
+~~~
+
+Abra http://127.0.0.1:3007 no computador local. A API usa a porta 8767. A análise funciona offline e verifica o SHA-256 dos sete arquivos distribuídos antes de carregar os modelos. Só execute PKL de procedência confiável. Esta edição ignora ORF_MODELS e usa exclusivamente backend/weights7.
+
+As espécies são Scer, Anig, Cele, Dmel, Atha, Osat e Drer, com 11 classificadores cada. TRUE exige 6 de 11 votos por espécie. Consensus exige pelo menos 5 de 7 espécies e Conservative exige 7 de 7. Os resultados podem diferir da versão completa. Para testar com as portas livres, use python scripts/local.py --seven --test.
+
+## Uso local com oito espécies (requer Hsap)
 
 Neste computador, abra IniciarLocal.cmd. O inicializador procura primeiro o ambiente .venv do projeto e depois o ambiente existente do ORFability. Ele usa a pasta de modelos local já configurada. Encerre os dois serviços com Ctrl+C.
 

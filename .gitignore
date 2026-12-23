@@ -10,3 +10,10 @@ weights/
 *.faa
 *.csv
 *.exe
+!/backend/weights7/Osat_All_models.pkl
+!/backend/weights7/Scer_All_models.pkl
+!/backend/weights7/Cele_All_models.pkl
+!/backend/weights7/Anig_All_models.pkl
+!/backend/weights7/Drer_All_models.pkl
+!/backend/weights7/Dmel_All_models.pkl
+!/backend/weights7/Atha_All_models.pkl

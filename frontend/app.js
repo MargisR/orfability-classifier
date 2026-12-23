@@ -1,5 +1,12 @@
 const localMode=['localhost','127.0.0.1'].includes(location.hostname);
-const apiBase=localMode?'http://127.0.0.1:8765':'https://orfability-1c5d6e54ad.fly.dev';
+const seven=localMode&&location.port==='3007';
+if(seven){
+ document.title+=' | Local 7';
+ document.querySelector('h1').textContent+=' · Local 7';
+ document.querySelectorAll('.nSpecies').forEach(el=>el.textContent=el.textContent==='eight'?'seven':'7');
+ document.getElementById('humanSpecies').remove();
+}
+const apiBase=localMode?'http://127.0.0.1:'+(seven?'8767':'8765'):'https://orfability-1c5d6e54ad.fly.dev';
 if(localMode){
  document.getElementById('privacy').textContent='Local analysis · Sequences are processed on this computer.';
  document.getElementById('method').querySelector('p').textContent='The local API processes peptides on this computer.';
@@ -9,6 +16,8 @@ for(let i=0;i<42;i++){let x=i*8+9,y=44*Math.sin(i*.22),z=65;helix.innerHTML+='<p
 const aa='ACDEFGHIKLMNPQRSTVWY',bases='TCAG',code='FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG';
 function parse(s,pep){let a=s.trim().split(/^>/m);if(a.shift()||!a.length)throw Error('Provide FASTA records beginning with >.');return a.map(t=>{let [id,...lines]=t.split(/\r?\n/),v=lines.join('').replace(/\s/g,'').toUpperCase();v=pep?v.replace(/\*$/,''):v.replaceAll('U','T');if(!id.trim()||!v||!(pep?/^[ACDEFGHIKLMNPQRSTVWY]+$/:/^[ACGT]+$/).test(v))throw Error('Invalid FASTA record: '+id);return [id.trim(),v,lines.join("").replace(/\s/g,"").toUpperCase()]})}
 const species=['Scer','Anig','Cele','Dmel','Atha','Osat','Drer','Hsap'];
+if(seven)species.pop();
+const nSpecies=species.length,consensusIndex=3+nSpecies;
 function translate(s,id){
  const fail=()=>{throw Error('Incomplete or invalid ORF: '+id+' · Expected ATG/AUG, full codons and one terminal stop.')};
  if(s.length<6||s.length%3||!s.startsWith('ATG'))fail();
@@ -26,13 +35,13 @@ function assemble(data,votes){
   const cells=species.map(sp=>{let v=votes[sp]?.[i];return call(v)==='N/A'?'N/A':call(v)+' '+v+'/11'});
   const yes=cells.filter(c=>c.startsWith('TRUE')).length;
   const no=cells.filter(c=>c.startsWith('FALSE')).length;
-  const consensus=yes>=5?'TRUE':no>=4?'FALSE':'N/A';
-  const conservative=no>0?'FALSE':yes===8?'TRUE':'N/A';
+  const consensus=yes>=5?'TRUE':no>nSpecies-5?'FALSE':'N/A';
+  const conservative=no>0?'FALSE':yes===nSpecies?'TRUE':'N/A';
   return [id,s,p,...cells,consensus,conservative]
  })
 }
 const columns=['FASTA header','Input sequence','Peptide',...species,'Consensus','Conservative'];
-const order=[11,12,3,4,5,6,7,8,9,10];
+const order=[consensusIndex,consensusIndex+1,...species.map((_,i)=>3+i)];
 const displayOrder=[0,2,...order,1];
 const headers=displayOrder.map(i=>columns[i]);
 for(const i of order)rule.add(new Option(columns[i],String(i)));
@@ -50,10 +59,10 @@ function summarize(data,index){
 }
 function overviewDraw(){
  counts.replaceChildren();
- totalRecords.textContent='Total sequences: '+all.length.toLocaleString()+' · 8 species · 11 models per species';
+ totalRecords.textContent='Total sequences: '+all.length.toLocaleString()+' · '+nSpecies+' species · 11 models per species';
  for(const i of order){
   const tr=counts.insertRow(),{n}=summarize(all,i);
-  [columns[i]+(i===11?' (≥5/8)':i===12?' (8/8)':''),all.length,...n].forEach(v=>tr.insertCell().textContent=v.toLocaleString())
+  [columns[i]+(i===consensusIndex?' (≥5/'+nSpecies+')':i===consensusIndex+1?' ('+nSpecies+'/'+nSpecies+')':''),all.length,...n].forEach(v=>tr.insertCell().textContent=v.toLocaleString())
  }
  rule.selectedIndex=0;measure.selectedIndex=0;resetRange()
 }
@@ -146,10 +155,10 @@ document.getElementById('summaryPNG').onclick=()=>{
  text(table.parentElement.nextElementSibling.textContent,36,end+39,'400 15','#475569');
  const link=document.createElement('a');
  const stem=inputName.replace(/\.[^.]+$/,'')||'ORFability';
- link.download=stem+'_Classification_summary.png';
+ link.download=stem+(seven?'_7_species':'')+'_Classification_summary.png';
  link.href=canvas.toDataURL('image/png');link.click()
 };
-png.onclick=()=>{const a=document.createElement('a');a.download='ORFability_'+columns[Number(rule.value)]+'_'+aaMin.value+'-'+aaMax.value+'aa_'+(measure.selectedIndex?'frequency':'abundance')+'.png';a.href=plot.toDataURL();a.click()};
+png.onclick=()=>{const a=document.createElement('a');a.download='ORFability_'+(seven?'7_species_':'')+columns[Number(rule.value)]+'_'+aaMin.value+'-'+aaMax.value+'aa_'+(measure.selectedIndex?'frequency':'abundance')+'.png';a.href=plot.toDataURL();a.click()};
 
 let all=[],page=0,revision=0;
 const timerPanel=document.getElementById('analysisTime'),phaseText=document.getElementById('phase'),clockText=document.getElementById('elapsed'),track=document.getElementById('timeTrack'),fillBar=document.getElementById('timeFill');
@@ -245,7 +254,7 @@ run.onclick=async()=>{
  for(let b=0;b<ranges.length;b++){
  const [start,end]=ranges[b],part=data.slice(start,end);
  if(part.every(r=>r[2]===part[0][2]))constant.push(b+1);
- phaseText.textContent=multi?'Batch '+(b+1)+' of '+ranges.length+' · '+start.toLocaleString()+' of '+data.length.toLocaleString()+' sequences complete':'Classifying '+data.length.toLocaleString()+' sequences across 8 species…';
+ phaseText.textContent=multi?'Batch '+(b+1)+' of '+ranges.length+' · '+start.toLocaleString()+' of '+data.length.toLocaleString()+' sequences complete':'Classifying '+data.length.toLocaleString()+' sequences across '+nSpecies+' species…';
  if(multi){
   const pct=Math.floor(start*100/data.length);
   track.className='';fillBar.style.width=pct+'%';track.setAttribute('aria-valuenow',pct);
@@ -272,7 +281,7 @@ run.onclick=async()=>{
  all=combined;page=0;sortIndex=-1;sortSign=1;updateSort();
  let missing=species.filter((sp,i)=>all.some(a=>a[i+3]==='N/A'));
  document.getElementById('sourceFasta').textContent=inputName||'Pasted FASTA';
- stats.textContent=all.length+' sequences · '+(multi?ranges.length+' batches · Min–Max per batch':'FASTA-wide Min–Max')+' · '+(8-missing.length)+' of 8 species complete';
+ stats.textContent=all.length+' sequences · '+(multi?ranges.length+' batches · Min–Max per batch':'FASTA-wide Min–Max')+' · '+(nSpecies-missing.length)+' of '+nSpecies+' species complete';
  msg.textContent=missing.length?'No complete prediction for '+missing.join(', ')+'. Retry the analysis.':data.every(r=>r[2]===data[0][2])?'Only one distinct peptide. All 57 normalized values are zero. These calls are not informative.':'';
  if(multi){
   msg.textContent='Each batch was normalized independently. Predictions may vary with batch composition.';
@@ -286,8 +295,8 @@ run.onclick=async()=>{
 };
 csv.onclick=()=>{
  const chunks=['\ufeff'];for(let offset=0;offset<all.length;offset+=5000){
- let lines=[[...headers,...species.map(s=>s+'_TRUE_votes'),'Input FASTA','Batch'],...all.slice(offset,offset+5000).map(r=>[...displayOrder.map(i=>i<3?r[i]:r[i].split(' ')[0]),...r.slice(3,11).map(v=>v.split(' ')[1]?.split('/')[0]??''),inputName||'Pasted FASTA',String(r.batch)])];if(offset)lines.shift();
+ let lines=[[...headers,...species.map(s=>s+'_TRUE_votes'),'Input FASTA','Batch'],...all.slice(offset,offset+5000).map(r=>[...displayOrder.map(i=>i<3?r[i]:r[i].split(' ')[0]),...r.slice(3,consensusIndex).map(v=>v.split(' ')[1]?.split('/')[0]??''),inputName||'Pasted FASTA',String(r.batch)])];if(offset)lines.shift();
  let csvText=lines.map(r=>r.map(v=>'"'+(/^[=+@-]/.test(v)?"'":'')+v.replaceAll('"','""')+'"').join(',')).join('\r\n');
  chunks.push(csvText+"\r\n")}
- let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(chunks,{type:'text/csv'}));a.download=(inputName.replace(/\.[^.]+$/,'')||'ORFability')+'_8_species.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+ let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(chunks,{type:'text/csv'}));a.download=(inputName.replace(/\.[^.]+$/,'')||'ORFability')+'_'+nSpecies+'_species.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
 }
