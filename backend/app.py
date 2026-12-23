@@ -27,10 +27,9 @@ def application(env,start):
     if not LOCK.acquire(False):return reply('503 Service Unavailable')
     try:
         n=int(env.get('CONTENT_LENGTH') or 0)
-        if not 0<n<=64000000:return reply('413 Payload Too Large')
+        if not 0<n<=600_000_001:return reply('413 Payload Too Large')
         peps=json.loads(env['wsgi.input'].read(n))
         if not isinstance(peps,list) or not peps:return reply('400 Bad Request')
-        if len(peps)>100000:return reply('413 Payload Too Large')
         if any(not isinstance(p,str) or not p or set(p)-engine.VALID_AMINO_ACIDS for p in peps):return reply('400 Bad Request')
         result=engine.classify(peps)
         if any(v is None for v in result.values()):return reply('500 Internal Server Error')

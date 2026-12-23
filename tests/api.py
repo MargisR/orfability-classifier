@@ -17,6 +17,10 @@ ref=json.loads((root/'tests/reference.json').read_text())
 assert call('/health',origin,[],200)['ready']
 call('/predict','https://invalid.example',[],403)
 call('/predict',origin,['X'],400)
-call('/predict',origin,['A']*100001,413)
+from unittest.mock import patch
+with patch('app.engine.classify',return_value={}) as classify:
+    call('/predict',origin,['A']*100001,200)
+    classify.assert_called_once()
+    assert len(classify.call_args.args[0])==100001
 assert call('/predict',origin,ref['peptides'],200)==dict(ref['votes'],normalization='fasta-minmax-v1')
 print('OK: reference, limits and origins')

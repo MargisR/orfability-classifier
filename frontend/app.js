@@ -28,7 +28,6 @@ function parse(s,pep,skipped=[]){
    throw Error('Invalid FASTA record: '+id);
   records.push([id,v,original]);
  }
- if(!records.length)throw Error('No valid peptides. All records contain X (unknown amino acid).');
  return records;
 }
 const species=['Scer','Anig','Cele','Dmel','Atha','Osat','Drer','Hsap'];
@@ -45,10 +44,11 @@ function translate(s,id){
  }return p
 }
 function call(v){return Number.isInteger(v)&&v>=0&&v<=11?(v>=6?'TRUE':'FALSE'):'N/A'}
+const voteLabels=Array.from({length:12},(_,v)=>call(v)+' '+v+'/11');
 function assemble(data,votes){
  for(let sp of species)if(!Array.isArray(votes[sp])||votes[sp].length!==data.length)votes[sp]=null;
  return data.map(([id,s,p],i)=>{
-  const cells=species.map(sp=>{let v=votes[sp]?.[i];return call(v)==='N/A'?'N/A':call(v)+' '+v+'/11'});
+  const cells=species.map(sp=>{let v=votes[sp]?.[i];return voteLabels[v]??'N/A'});
   const yes=cells.filter(c=>c.startsWith('TRUE')).length;
   const no=cells.filter(c=>c.startsWith('FALSE')).length;
   const consensus=yes>=5?'TRUE':no>nSpecies-5?'FALSE':'N/A';
@@ -253,32 +253,61 @@ function draw(){
  pg.textContent='Page '+(page+1)+' of '+Math.ceil(all.length/100);prev.disabled=page===0;next.disabled=(page+1)*100>=all.length
 }
 prev.onclick=()=>{page--;draw()};next.onclick=()=>{page++;draw()};
-function planBatches(data){
- const ranges=[];
- let start=0,bytes=1;
- for(let i=0;i<data.length;i++){
-  const size=data[i][2].length+3;
-  if(size+1>64000000)throw Error('One sequence exceeds the 64 MB request limit.');
-  if(i-start===100000||bytes+size>64000000){
-   ranges.push([start,i]);start=i;bytes=1
-  }
-  bytes+=size
+const FASTA_LIMIT=600_000_000;
+// Find the last header starting at or before the byte limit, without decoding the entire file.
+async function recordEnd(blob,start,limit){
+ const stop=start+limit;
+ if(stop>=blob.size)return blob.size;
+ for(let end=stop;end>start;){
+  const from=Math.max(start,end-65536);
+  const bytes=new Uint8Array(await blob.slice(from,end+1).arrayBuffer());
+  for(let i=bytes.length-1;i>0;i--)
+   if(bytes[i]===62 && bytes[i-1]===10)return from+i;
+  end=from;
  }
- if(start<data.length)ranges.push([start,data.length]);
- return ranges
+ return start;
+}
+async function readFasta(blob,pep,skipped,limit=FASTA_LIMIT){
+ const ranges=[],data=[];
+ for(let start=0;start<blob.size;){
+  const end=await recordEnd(blob,start,limit);
+  if(end===start)throw Error('One FASTA record exceeds 600 MB or the file lacks FASTA headers.');
+  const first=data.length;
+  // Smaller reads avoid browser string limits. They never define normalization groups.
+  while(start<end){
+   let size=Math.min(16_000_000,end-start),next;
+   while(!(next=await recordEnd(blob.slice(start,end),0,size)))size=Math.min(size*2,end-start);
+   const text=await blob.slice(start,start+next).text();
+   for(const [id,v,original] of parse(text,pep,skipped))
+    data.push([id,original,pep?v:translate(v,id)]);
+   start+=next;
+  }
+  if(first<data.length)ranges.push([first,data.length]);
+ }
+ if(!blob.size)throw Error('Provide FASTA records beginning with >.');
+ if(!data.length)throw Error('No valid peptides. All records contain X (unknown amino acid).');
+ return {ranges,data};
+}
+function peptideBody(part){
+ const chunks=['['];
+ for(let i=0;i<part.length;i+=8192){
+  if(i)chunks.push(',');
+  chunks.push(part.slice(i,i+8192).map(row=>JSON.stringify(row[2])).join(','));
+ }
+ chunks.push(']');
+ return new Blob(chunks,{type:'application/json'});
 }
 run.onclick=async()=>{
  reset();let rev=revision;run.disabled=true;track.hidden=false;startTimer();
  try{
  await new Promise(resolve=>setTimeout(resolve,35));if(rev!==revision)return;
  let pep=typeIn.selectedIndex;
- const source=selectedFile?await selectedFile.text():seq.value;
- if(rev!==revision)return;
  const skipped=[];
- let data=parse(source,pep,skipped).map(([id,s,original])=>[id,original,pep?s:translate(s,id)]);
+ const {ranges,data}=await readFasta(selectedFile||new Blob([seq.value]),pep,skipped);
+ if(rev!==revision)return;
  const warning=skipped.length?'Skipped '+skipped.length+' peptides containing X (unknown amino acid): '+skipped.slice(0,10).join(', ')+(skipped.length>10?'…':'.'):'';
  if(warning)msg.textContent=warning;
- const ranges=planBatches(data),combined=[],constant=[];
+ const combined=[],constant=[];
  const multi=ranges.length>1;
  for(let b=0;b<ranges.length;b++){
  const [start,end]=ranges[b],part=data.slice(start,end);
@@ -292,7 +321,7 @@ run.onclick=async()=>{
   expectedMs=previousRun.ms;track.className='';elapsedTime()
  }
  try{
- let res=await fetch(apiBase+'/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(part.map(r=>r[2]))});
+ let res=await fetch(apiBase+'/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:peptideBody(part)});
  if(res.status===503)throw Error("Server busy or starting. Please retry shortly.");if(!res.ok)throw Error(res.status===413?'Batch exceeds the server limit.':'Engine error. Retry the analysis.');
  let votes=await res.json();if(rev!==revision)return;
  if(votes.normalization!=='fasta-minmax-v1')throw Error('Incompatible server version. Refresh and retry.');
