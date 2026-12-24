@@ -53,4 +53,4 @@ Acesse [a interface](http://127.0.0.1:3000) e [a API](http://127.0.0.1:8765/heal
 
 Com o mesmo ambiente e ORF_MODELS, execute python tests/api.py para verificar a API sem rede. Com as duas portas livres, execute python scripts/local.py --test para iniciar os dois serviços, testar o HTTP e encerrá-los. Com os serviços já ativos, use python tests/smoke.py.
 
-Consulte [Vercel](docs/vercel.md) e [Fly.io](docs/fly.md). O deploy de cada componente é independente. Publicar a API substitui o serviço da aplicação Fly configurada.
+Em produção, um único app no Fly.io serve a interface e a API em https://orfability-1c5d6e54ad.fly.dev, com os modelos em um volume. Consulte [Fly.io](docs/fly.md). O Surge e a [Vercel](docs/vercel.md) continuam funcionando até serem desativados.
