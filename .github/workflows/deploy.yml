@@ -1,0 +1,51 @@
+# Every push to main is tested, then deployed to Fly.io (orfability-1c5d6e54ad).
+# The models are on the app's orf_weights volume, so CI needs no PKL files.
+# Requires the repository secret FLY_API_TOKEN: a deploy token scoped to this app
+# (flyctl tokens create deploy -a orfability-1c5d6e54ad).
+name: Deploy to Fly.io
+
+on:
+  push:
+    branches: [main]
+    paths: ['backend/**', 'frontend/**', 'scripts/deploy_fly.py', '.github/workflows/deploy.yml']
+  workflow_dispatch:
+
+# One deploy at a time; a newer push waits instead of cancelling a deploy halfway.
+concurrency:
+  group: fly-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Frontend tests
+        run: for t in tests/*.cjs; do echo "== $t"; node "$t"; done
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Python syntax check
+        run: python -m py_compile backend/app.py backend/engine.py scripts/deploy_fly.py
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: Deploy
+        run: python scripts/deploy_fly.py
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      - name: Health check
+        run: curl -fsS --retry 10 --retry-delay 10 --retry-all-errors https://orfability-1c5d6e54ad.fly.dev/health
