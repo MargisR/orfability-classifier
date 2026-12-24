@@ -8,6 +8,15 @@ Os oito PKL, incluindo Hsap, ficam no volume orf_weights montado em /data/weight
 
 O volume fica preso a uma máquina e a uma região. Mantenha uma cópia dos oito PKL fora do Fly. Para trocar um modelo, atualize config.json, copie o arquivo novo para /data/weights com fly ssh sftp e publique.
 
+Para recriar o volume a partir de uma cópia local dos oito PKL (por exemplo, em backend/weights):
+
+1. flyctl volumes create orf_weights -a orfability-1c5d6e54ad -r sjc -s 1
+2. Com o volume livre, inicie uma máquina temporária: flyctl machine run python:3.13-slim -a orfability-1c5d6e54ad -r sjc --volume orf_weights:/data --name filler --entrypoint sleep -- infinity
+3. Crie a pasta com flyctl ssh console -a orfability-1c5d6e54ad --machine ID -C "mkdir -p /data/weights" e envie cada arquivo com flyctl ssh sftp put -a orfability-1c5d6e54ad --machine ID backend/weights/NOME.pkl /data/weights/NOME.pkl.
+4. Confira com sha256sum /data/weights/*.pkl contra config.json, destrua a máquina com flyctl machine destroy ID --force e publique.
+
+A organização permite no máximo 3 máquinas.
+
 ## Publicar
 
 Execute na raiz do repositório, com flyctl autenticado em uma conta da organização rogerio-margis:
@@ -18,7 +27,7 @@ python scripts/deploy_fly.py
 curl https://orfability-1c5d6e54ad.fly.dev/health
 ~~~
 
-Abra o site, carregue o exemplo e classifique. Em caso de erro, use flyctl logs -a orfability-1c5d6e54ad. Para reverter, publique novamente o commit anterior; o volume não muda.
+Abra o site, carregue o exemplo e classifique. Em caso de erro, use flyctl logs -a orfability-1c5d6e54ad. Para reverter, publique novamente um commit anterior que já use o volume; o volume não muda. Commits mais antigos que esta mudança esperam os modelos dentro da imagem e não funcionam com o app atual.
 
 ## API
 
