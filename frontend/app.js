@@ -6,7 +6,8 @@ if(seven){
  document.querySelectorAll('.nSpecies').forEach(el=>el.textContent=el.textContent==='eight'?'seven':'7');
  document.getElementById('humanSpecies').remove();
 }
-const apiBase=localMode?'http://127.0.0.1:'+(seven?'8767':'8765'):'https://orfability-1c5d6e54ad.fly.dev';
+// On Fly the page and the API share one origin; elsewhere (Vercel, Surge) call the Fly API directly.
+const apiBase=localMode?'http://127.0.0.1:'+(seven?'8767':'8765'):location.hostname.endsWith('.fly.dev')?'':'https://orfability-1c5d6e54ad.fly.dev';
 if(localMode){
  document.getElementById('privacy').textContent='Local analysis · Sequences are processed on this computer.';
  document.getElementById('method').querySelector('p').textContent='The local API processes peptides on this computer.';
