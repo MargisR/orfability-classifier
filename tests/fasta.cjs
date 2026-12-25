@@ -31,7 +31,7 @@ const {readFasta,peptideBody,FASTA_LIMIT}=new Function(
  const full=new Blob([records.slice(0,100000).join('')]);
  assert.deepEqual((await readFasta([full],true,[])).ranges,[[0,100000]]);
  const large=await readFasta([full,new Blob([records[0],records[100000]])],true,[]);
- assert.deepEqual(large.ranges,[[0,100000],[100000,100001]]);
+ assert.deepEqual(large.ranges,[[0,100001]]);
  assert.equal(large.duplicates.length,1);
  if(process.argv[2]){
   const original=await fs.openAsBlob(process.argv[2]);

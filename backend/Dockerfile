@@ -3,7 +3,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm 
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY --chown=app:app engine.py app.py config.json ./
+COPY --chown=app:app engine.py app.py jobs.py config.json ./
 COPY --chown=app:app frontend/ /app/frontend/
 # Models live on the Fly volume mounted at /data (see fly.toml [mounts]), never in the image.
 ENV ORF_MODELS=/data/weights ORF_STATIC=/app/frontend

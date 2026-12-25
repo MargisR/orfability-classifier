@@ -11,7 +11,7 @@ if not any(v.get('name')=='orf_weights' for v in vols):
     raise SystemExit(f'O app {app} não tem o volume orf_weights com os modelos. Veja docs/fly.md antes de publicar.')
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
     stage=Path(folder)
-    for name in ['config.json','engine.py','app.py','requirements.txt','Dockerfile','fly.toml','.dockerignore']:
+    for name in ['config.json','engine.py','app.py','jobs.py','requirements.txt','Dockerfile','fly.toml','.dockerignore']:
         shutil.copyfile(src/name,stage/name)
     shutil.copytree(root/'frontend',stage/'frontend',ignore=shutil.ignore_patterns('vercel.json'))
     cmd=[fly,'deploy',stage,'--config',stage/'fly.toml','-a',app,'--remote-only','--ha=false','--wait-timeout','600s']
