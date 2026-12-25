@@ -2,6 +2,7 @@
 !Dockerfile
 !requirements.txt
 !app.py
+!jobs.py
 !engine.py
 !config.json
 !frontend/

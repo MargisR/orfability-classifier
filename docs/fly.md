@@ -31,6 +31,6 @@ Abra o site, carregue o exemplo e classifique. Em caso de erro, use flyctl logs 
 
 ## API
 
-GET /health indica disponibilidade. POST /predict recebe um array JSON de peptídeos e devolve os votos por espécie. Uma segunda classificação simultânea recebe 503. Requisições da própria página são sempre aceitas. Outras origens precisam estar em ALLOWED_ORIGINS; o padrão inclui localhost e o Surge.
+GET /health indica disponibilidade e o limite max_unique. A interface usa análises em segundo plano: POST /jobs?id=ID cria a análise, POST /jobs/ID/sequences?index=K envia cada parte (até 20.000 sequências), POST /jobs/ID/run inicia, GET /jobs/ID informa o progresso e GET /jobs/ID/votes?start=A&end=B devolve os votos. Todo o conjunto usa uma única tabela Min–Max. POST /predict continua disponível para um array JSON de peptídeos em uma única requisição. Só uma análise roda por vez; outra recebe 409 ou 503. Requisições da própria página são sempre aceitas. Outras origens precisam estar em ALLOWED_ORIGINS; o padrão inclui localhost e o Surge.
 
 [Documentação do Fly.io](https://fly.io/docs/flyctl/deploy/)

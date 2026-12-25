@@ -275,11 +275,6 @@ ROOT=Path(__file__).resolve().parent
 import os
 MODELS=Path(os.environ.get('ORF_MODELS',ROOT/'weights'))
 CONFIG=json.loads((ROOT/'config.json').read_text(encoding='utf-8-sig'))
-def checked(path,sha):
-    data=Path(path).read_bytes()
-    if hashlib.sha256(data).hexdigest().upper()!=sha:
-        raise ValueError('File changed: '+Path(path).name)
-    return data
 
 import xgboost as xgb
 class PortableBooster(xgb.Booster):
@@ -311,18 +306,38 @@ def normalize_table(raw):
     span=raw.max(axis=0)-lo
     return (raw-lo)/span.where(span!=0,1.0)
 
-def evaluate(sp,x):
-    info=CONFIG[sp]
-    models=BundleReader(io.BytesIO(checked(MODELS/info['name'],info['sha']))).load()['models']
+def bundle(sp):
+    """Load one species' 11 models, hashing the file as a stream so it is never held twice in memory."""
+    path=MODELS/CONFIG[sp]['name']
+    with path.open('rb') as f:
+        if hashlib.file_digest(f,'sha256').hexdigest().upper()!=CONFIG[sp]['sha']:
+            raise ValueError('File changed: '+path.name)
+        f.seek(0)
+        models=BundleReader(f).load()['models']
     if len(models)!=11: raise ValueError('Expected 11 models')
-    votes=np.zeros(len(x),dtype=int)
+    return models
+
+def votes(models,x):
+    """TRUE votes (0-11) per row of a normalized feature table."""
+    total=np.zeros(len(x),dtype=int)
     for name,saved in models.items():
         cols=list(saved['features'])
         if len(cols)!=57 or set(cols)!=set(x.columns): raise ValueError('Invalid feature order')
         pred=np.asarray(saved['pipeline'].predict(x.loc[:,cols])).reshape(-1)
         if len(pred)!=len(x) or not np.isin(pred,[0,1]).all(): raise ValueError('Invalid predictions')
-        votes+=pred.astype(int)
-    return votes.tolist()
+        total+=pred.astype(int)
+    return total
+
+def evaluate(sp,x):
+    return votes(bundle(sp),x).tolist()
+
+def features(peps):
+    """Raw descriptors as a float64 array, plus their column names (same values as the DataFrame path)."""
+    raw=pd.DataFrame(map(extract_features,peps))
+    if len(raw.columns)!=57 or not raw.columns.is_unique: raise ValueError('Expected 57 features')
+    arr=raw.to_numpy(dtype=np.float64)
+    if not np.isfinite(arr).all(): raise ValueError('Expected 57 finite features')
+    return arr,list(raw.columns)
 
 def classify(peps):
     if not isinstance(peps,list) or not peps or any(not isinstance(p,str) or not p or set(p)-VALID_AMINO_ACIDS for p in peps):

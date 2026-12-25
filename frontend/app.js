@@ -268,6 +268,7 @@ function draw(){
 }
 prev.onclick=()=>{page--;draw()};next.onclick=()=>{page++;draw()};
 const transientStatus=new Set([408,502,503,504]);
+let serverInfo={};
 const retryDelay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
 async function waitForServer(rev){
@@ -279,7 +280,8 @@ async function waitForServer(rev){
     cache:'no-store',signal:AbortSignal.timeout(Math.max(1,Math.min(10000,deadline-Date.now())))
    });
    if(res.ok){
-    if((await res.json()).ready===true)return;
+    serverInfo=await res.json();
+    if(serverInfo.ready===true)return;
    }else if(!transientStatus.has(res.status)){
     throw Error('Server readiness check failed (HTTP '+res.status+').');
    }
@@ -292,7 +294,8 @@ async function waitForServer(rev){
  if(rev===revision)throw Error('Analysis server unavailable after 90 seconds. Please try again later.');
 }
 
-async function predictBatch(body,rev){
+// Retries connection failures and 408/502/503/504 twice, waiting for the server between attempts.
+async function callApi(path,init,rev){
  const label=phaseText.textContent;
  for(let attempt=0;attempt<=2;attempt++){
   if(rev!==revision)return;
@@ -305,9 +308,13 @@ async function predictBatch(body,rev){
    phaseText.textContent=label;
   }
   try{
-   const res=await fetch(apiBase+'/predict',{method:'POST',headers:{'Content-Type':'application/json'},body});
+   const res=await fetch(apiBase+path,init);
    if(res.ok)return await res.json();
-   if(!transientStatus.has(res.status))throw Error(res.status===413?'Batch exceeds the server limit.':'Engine error (HTTP '+res.status+').');
+   if(!transientStatus.has(res.status)){
+    let detail='';
+    try{detail=(await res.json()).error||''}catch{}
+    throw Error(detail||(res.status===413?'Batch exceeds the server limit.':'Engine error (HTTP '+res.status+').'));
+   }
    if(attempt===2)throw Error('Server unavailable after two retries (HTTP '+res.status+').');
   }catch(error){
    if(!(error instanceof TypeError))throw error;
@@ -316,8 +323,47 @@ async function predictBatch(body,rev){
  }
 }
 
+function predictBatch(body,rev){return callApi('/predict',{method:'POST',headers:{'Content-Type':'application/json'},body},rev)}
+
+// One background job per analysis: the whole input is uploaded in chunks and normalized as one table.
+const CHUNK_SIZE=5000,CHUNK_BYTES=8_000_000,VOTES_PAGE=100_000;
+async function classifyJob(data,rev,progress){
+ const unique=new Set(data.map(r=>r[2])).size;
+ if(serverInfo.max_unique&&unique>serverInfo.max_unique)
+  throw Error('The input has '+unique.toLocaleString()+' unique sequences. The server limit is '+serverInfo.max_unique.toLocaleString()+'.');
+ const id=crypto.randomUUID(),base='/jobs/'+id,json={'Content-Type':'application/json'};
+ if(!await callApi('/jobs?id='+id,{method:'POST'},rev))return;
+ for(let i=0,k=0;i<data.length;k++){
+  let j=i,bytes=0;
+  while(j<data.length&&j-i<CHUNK_SIZE&&(j===i||bytes+data[j][2].length+3<=CHUNK_BYTES))bytes+=data[j++][2].length+3;
+  progress('Uploading and computing descriptors · '+i.toLocaleString()+' of '+data.length.toLocaleString()+' sequences',70*i/data.length);
+  if(!await callApi(base+'/sequences?index='+k,{method:'POST',headers:json,body:peptideBody(data.slice(i,j))},rev))return;
+  i=j;
+ }
+ let status=await callApi(base+'/run',{method:'POST'},rev);
+ while(status&&status.state==='running'){
+  progress('Classifying '+data.length.toLocaleString()+' sequences · '+status.species_done+' of '+status.species_total+' species complete',70+30*status.species_done/status.species_total);
+  await retryDelay(2000);
+  if(rev!==revision)return;
+  status=await callApi(base,{cache:'no-store'},rev);
+ }
+ if(!status)return;
+ if(status.state!=='done')throw Error(status.error||'Classification failed. Retry the analysis.');
+ const votes={};
+ for(const sp of species)votes[sp]=[];
+ for(let i=0;i<data.length;i+=VOTES_PAGE){
+  const part=await callApi(base+'/votes?start='+i+'&end='+Math.min(data.length,i+VOTES_PAGE),{cache:'no-store'},rev);
+  if(!part)return;
+  if(part.normalization!=='input-minmax-v1')throw Error('Incompatible server version. Refresh and retry.');
+  for(const sp of species){
+   if(!Array.isArray(part[sp]))throw Error('Incomplete response from the classifier.');
+   for(const v of part[sp])votes[sp].push(v);
+  }
+ }
+ return votes;
+}
+
 const FASTA_LIMIT=600_000_000;
-const BATCH_SIZE=100_000;
 // Find the last header starting at or before the byte limit, without decoding the entire file.
 async function recordEnd(blob,start,limit){
  const stop=start+limit;
@@ -332,8 +378,7 @@ async function recordEnd(blob,start,limit){
  return start;
 }
 async function readFasta(files,pep,skipped,limit=FASTA_LIMIT,remove=true){
- const ranges=[],data=[];
- let first=0,bytes=0;
+ const data=[];
  const seen=new Map(),duplicates=[];
  for(const blob of files){
  const source=blob.name||'Pasted FASTA';
@@ -355,25 +400,16 @@ async function readFasta(files,pep,skipped,limit=FASTA_LIMIT,remove=true){
     }
     const peptide=pep?v:translate(v,id);
     if(kept===undefined)seen.set(v,data.length);
-    // ASCII peptide plus JSON quotes and separator. Read boundaries do not split batches.
-    const size=peptide.length+3;
-    if(data.length-first===BATCH_SIZE || bytes+size>FASTA_LIMIT){
-     ranges.push([first,data.length]);
-     first=data.length;
-     bytes=0;
-    }
     data.push([id,original,peptide,source]);
-    bytes+=size;
    }
    start+=next;
   }
  }
  }catch(error){throw Error(source+': '+error.message)}
  }
- if(first<data.length)ranges.push([first,data.length]);
-
  if(!data.length)throw Error('No valid peptides. All records contain X (unknown amino acid).');
- return {ranges,data,duplicates,skipped,remove};
+ // All files are classified together and normalized as one table.
+ return {ranges:[[0,data.length]],data,duplicates,skipped,remove};
 }
 function peptideBody(part){
  const chunks=['['];
@@ -425,7 +461,7 @@ run.onclick=async()=>{
   }finally{run.disabled=false}
   return;
  }
- const {data,ranges,skipped,remove}=prepared;
+ const {data,skipped,remove}=prepared;
  prepared=null;
  document.getElementById('reviewNote').textContent=remove?'Only the first occurrence of each sequence was retained.':'All valid records were retained, including duplicates.';
  run.textContent='Classify sequences →';
@@ -438,45 +474,30 @@ run.onclick=async()=>{
  if(warning)msg.textContent=warning;
  await waitForServer(rev);
  if(rev!==revision)return;
- const combined=[],constant=[];
- const multi=ranges.length>1;
- for(let b=0;b<ranges.length;b++){
- const [start,end]=ranges[b],part=data.slice(start,end);
- if(part.every(r=>r[2]===part[0][2]))constant.push(b+1);
- phaseText.textContent=multi?'Batch '+(b+1)+' of '+ranges.length+' · '+start.toLocaleString()+' of '+data.length.toLocaleString()+' sequences complete':'Classifying '+data.length.toLocaleString()+' sequences across '+nSpecies+' species…';
- if(multi){
-  const pct=Math.floor(start*100/data.length);
-  track.className='';fillBar.style.width=pct+'%';track.setAttribute('aria-valuenow',pct);
-  msg.textContent=warning+' Min–Max is calculated separately for each batch. Predictions may vary with batch composition.'
- }else if(previousRun&&previousRun.pep===pep&&Math.abs(previousRun.n-data.length)<=data.length*.1){
-  expectedMs=previousRun.ms;track.className='';elapsedTime()
- }
+ const progress=(label,pct)=>{
+  phaseText.textContent=label;
+  track.className='';fillBar.style.width=Math.floor(pct)+'%';track.setAttribute('aria-valuenow',Math.floor(pct));
+ };
+ let combined;
  try{
- const votes=await predictBatch(peptideBody(part),rev);if(rev!==revision)return;
- if(votes.normalization!=='fasta-minmax-v1')throw Error('Incompatible server version. Refresh and retry.');
-
- if(species.some(sp=>!Array.isArray(votes[sp])||votes[sp].length!==part.length))throw Error('Incomplete response from the classifier.');
- let pos=0;
- for(const row of assemble(part,votes)){row.source=part[pos++][3];row.batch=b+1;combined.push(row)}
+  const votes=await classifyJob(data,rev,progress);if(!votes||rev!==revision)return;
+  let pos=0;
+  combined=assemble(data,votes);
+  for(const row of combined){row.source=data[pos++][3];row.batch=1}
  }catch(error){
   if(rev!==revision)return;
-  throw Error('Batch '+(b+1)+' of '+ranges.length+' failed. '+(error instanceof TypeError?'Connection unavailable. Retry the analysis.':error.message))
+  throw Error(error instanceof TypeError?'Connection unavailable. Retry the analysis.':error.message)
  }
  if(rev!==revision)return
- }
  expectedMs=0;phaseText.textContent='Preparing results…';
  await new Promise(resolve=>setTimeout(resolve,35));if(rev!==revision)return;
  all=combined;page=0;sortIndex=-1;sortSign=1;updateSort();
  let missing=species.filter((sp,i)=>all.some(a=>a[i+3]==='N/A'));
  document.getElementById('sourceFasta').textContent=inputName||'Pasted FASTA';
- stats.textContent=all.length+' sequences · '+(multi?ranges.length+' batches · Min–Max per batch':'FASTA-wide Min–Max')+' · '+(nSpecies-missing.length)+' of '+nSpecies+' species complete';
+ stats.textContent=all.length+' sequences · Min–Max over all sequences · '+(nSpecies-missing.length)+' of '+nSpecies+' species complete';
  msg.textContent=missing.length?'No complete prediction for '+missing.join(', ')+'. Retry the analysis.':data.every(r=>r[2]===data[0][2])?'Only one distinct peptide. All 57 normalized values are zero. These calls are not informative.':'';
- if(multi){
-  msg.textContent='Each batch was normalized independently. Predictions may vary with batch composition.';
-  if(constant.length)msg.textContent+=' Only one distinct peptide in batch '+constant.join(', ')+'. Its normalized features are all zero. Interpret these calls with caution.'
- }
  if(warning)msg.textContent=warning+' '+msg.textContent;
- overview.hidden=results.hidden=false;overviewDraw();if(warning)totalRecords.textContent+=' · '+skipped.length+' skipped (X)';if(multi)totalRecords.textContent+=" · "+ranges.length+" batches (Min–Max per batch)";draw();const duration=endTimer(true);previousRun={ms:duration,n:data.length,pep};
+ overview.hidden=results.hidden=false;overviewDraw();if(warning)totalRecords.textContent+=' · '+skipped.length+' skipped (X)';draw();const duration=endTimer(true);previousRun={ms:duration,n:data.length,pep};
  stats.textContent+=' · '+clockText.textContent;
  overview.scrollIntoView({behavior:'smooth'})
  }catch(e){if(rev===revision)endTimer(false);if(rev===revision)msg.textContent=e instanceof TypeError?'Cloud service unavailable. Please retry after the server starts.':e.message}

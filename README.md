@@ -1,6 +1,6 @@
 # ORFability Classifier
 
-Interface estática e API Python para classificar FASTA de peptídeos ou ORFs completas com 11 modelos por espécie. A regra por espécie é 6/11, Majority exige 5/8 e Strict exige 8/8. A interface processa até 100.000 sequências válidas por lote, na ordem do FASTA. O limite de 600 MB por requisição pode reduzir o tamanho do lote. A normalização Min–Max ocorre em cada lote, portanto a ordem das sequências pode mudar as chamadas.
+Interface estática e API Python para classificar FASTA de peptídeos ou ORFs completas com 11 modelos por espécie. A regra por espécie é 6/11, Majority exige 5/8 e Strict exige 8/8. Todos os arquivos selecionados formam um único conjunto, normalizado com uma única tabela Min–Max, de modo que a ordem das sequências não muda as chamadas. A interface envia o conjunto ao servidor em partes e acompanha a análise em segundo plano, sem limite de tempo por requisição. O servidor aceita até 1.000.000 de sequências únicas por análise (ORF_MAX_UNIQUE).
 
 ## Organização
 
