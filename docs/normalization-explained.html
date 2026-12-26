@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How ORFability scales one peptide</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:clamp(18px,5vw,58px);max-width:920px;background:#f8f6f0;color:#1c342e;font:17px/1.5 system-ui,sans-serif}
+h1,h2{line-height:1.13;text-wrap:balance}h1{font:500 clamp(36px,6vw,58px)/1.08 Georgia,serif;margin:0 0 16px}h2{font-size:23px;margin:0 0 12px}
+section{padding:24px 0;border-top:1px solid #aeb9af}p{max-width:70ch}code,output{font-variant-numeric:tabular-nums}label{display:block;font-weight:650}input{width:min(420px,100%);accent-color:#21654d}strong{color:#184b39}.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin:16px 0}.card{background:white;border:1px solid #c8d1c8;padding:18px;border-radius:8px}.number{font:500 38px Georgia,serif}.track{height:12px;background:#dce7df;border-radius:8px;overflow:hidden}.bar{height:100%;background:#286d54}.card p{margin:8px 0}output{font-weight:700}footer{font-size:14px;color:#42564f}
+</style>
+<main><h1>How ORFability scales one peptide</h1>
+<p>Follow one of the 57 descriptors from the peptide to the model. The same calculation runs separately for each descriptor.</p>
+<section><h2>1. Count the amino-acid types</h2>
+<p><code>MAEGF</code> contains five different amino acids. Its <code>aa_types_present</code> value is always <strong>5</strong>.</p></section>
+<section><h2>2. Change which peptides share its scale</h2>
+<p>In this example, the original batch spans 1 to 9 amino-acid types. The whole file includes that batch and may have a higher maximum. Move the slider to change the whole-file maximum.</p>
+<label for="maximum">Maximum in the whole file &nbsp; <output id="maxValue" for="maximum">17</output></label>
+<input id="maximum" type="range" min="9" max="20" value="17">
+<div class="pair"><div class="card"><strong>Original batch</strong><p class="number">0.50</p><div class="track"><div class="bar" style="width:50%"></div></div><p>(5 − 1) / (9 − 1)</p></div>
+<div class="card"><strong>Whole file</strong><p class="number" id="scaled">0.25</p><div class="track"><div class="bar" id="bar" style="width:25%"></div></div><p id="formula">(5 − 1) / (17 − 1)</p></div></div>
+<p>Each bar shows the value passed to the saved pipeline. The peptide and its raw count stay fixed. A descriptor with the same value throughout the input maps to zero.</p></section>
+<section><h2>3. The saved pipeline uses its training scale</h2>
+<p>The yeast CatBoost pipeline’s fitted scaler records a minimum of 0 and a maximum of 1 for this descriptor. For this column its transform passes 0.50 and 0.25 straight through. A difference introduced by the server can therefore reach the classifier. Whether a vote changes depends on the trained model and the other 56 values.</p>
+<p>The slider uses illustrative batch ranges. The raw count and the saved yeast scaler range are measured values.</p></section>
+<section><h2>Which scale belongs in production?</h2>
+<p>The saved range gives a clue that training received a transformed count. To reproduce it, trace one peptide through the original training-table generator. Compare its raw descriptors and the exact row passed into the pipeline, and identify which records supplied the minima and maxima. Those reference values decide whether submitting a different file should change the model input.</p></section>
+<footer>ORFability · Based on backend/engine.py and the checksum-verified Scer model bundle.</footer></main>
+<script>
+const maximum=document.getElementById('maximum');
+maximum.addEventListener('input',()=>{
+ const max=Number(maximum.value);
+ const scaled=(5-1)/(max-1);
+ document.getElementById('maxValue').value=max;
+ document.getElementById('scaled').textContent=scaled.toFixed(2);
+ document.getElementById('bar').style.width=(scaled*100)+'%';
+ document.getElementById('formula').textContent='(5 − 1) / ('+max+' − 1)';
+});
+</script></html>
