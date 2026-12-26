@@ -4,16 +4,16 @@ Um único app Fly, orfability-1c5d6e54ad, serve a interface e a API no mesmo end
 
 ## Modelos no volume
 
-Os oito PKL, incluindo Hsap, ficam no volume orf_weights montado em /data/weights, fora da imagem. Publicar não exige os PKL no computador e nunca os apaga. O app confere o SHA-256 de cada arquivo ao iniciar e não sobe se algum faltar ou mudar. scripts/deploy_fly.py recusa publicar em um app sem esse volume.
+Os oito pacotes privados ficam em /data/weights/orfability-56-v3 no volume orf_weights montado em /data, fora da imagem. Publicar não exige os PKL no computador e nunca os apaga. O app confere o SHA-256 de cada arquivo ao iniciar e não sobe se algum faltar ou mudar. scripts/deploy_fly.py recusa publicar em um app sem esse volume.
 
-O volume fica preso a uma máquina e a uma região. Mantenha uma cópia dos oito PKL fora do Fly. Para trocar um modelo, atualize config.json, copie o arquivo novo para /data/weights com fly ssh sftp e publique.
+Os sete pacotes All_*_pkls.pkl.gz contêm os PKL originais comprimidos. All_Atha_pkls.zip contém os 11 PKL individuais. Preserve os PKL antigos em /data/weights e guarde cada nova versão em outra pasta. Para reverter, restaure a imagem anterior com o manifesto e o frontend correspondentes.
 
 Para recriar o volume a partir de uma cópia local dos oito PKL (por exemplo, em backend/weights):
 
 1. flyctl volumes create orf_weights -a orfability-1c5d6e54ad -r sjc -s 1
 2. Com o volume livre, inicie uma máquina temporária: flyctl machine run python:3.13-slim -a orfability-1c5d6e54ad -r sjc --volume orf_weights:/data --name filler --entrypoint sleep -- infinity
-3. Crie a pasta com flyctl ssh console -a orfability-1c5d6e54ad --machine ID -C "mkdir -p /data/weights" e envie cada arquivo com flyctl ssh sftp put -a orfability-1c5d6e54ad --machine ID backend/weights/NOME.pkl /data/weights/NOME.pkl.
-4. Confira com sha256sum /data/weights/*.pkl contra config.json, destrua a máquina com flyctl machine destroy ID --force e publique.
+3. Crie a pasta com flyctl ssh console -a orfability-1c5d6e54ad --machine ID -C "mkdir -p /data/weights/orfability-56-v3" e envie cada arquivo com flyctl ssh sftp put -a orfability-1c5d6e54ad --machine ID backend/weights/orfability-56-v3/ARQUIVO /data/weights/orfability-56-v3/ARQUIVO.
+4. Confira com sha256sum /data/weights/orfability-56-v3/All_* contra config.json, destrua a máquina com flyctl machine destroy ID --force e publique.
 
 A organização permite no máximo 3 máquinas.
 

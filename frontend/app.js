@@ -327,7 +327,7 @@ async function callApi(path,init,rev){
 
 function predictBatch(body,rev){return callApi('/predict',{method:'POST',headers:{'Content-Type':'application/json'},body},rev)}
 
-// One background job per analysis: the whole input is uploaded in chunks and normalized as one table.
+// One background job per analysis: the whole input is uploaded in chunks and scaled by the trained pipelines.
 const CHUNK_SIZE=5000,CHUNK_BYTES=8_000_000,VOTES_PAGE=100_000;
 async function classifyJob(data,rev,progress){
  const unique=new Set(data.map(r=>r[2])).size;
@@ -356,7 +356,7 @@ async function classifyJob(data,rev,progress){
  for(let i=0;i<data.length;i+=VOTES_PAGE){
   const part=await callApi(base+'/votes?start='+i+'&end='+Math.min(data.length,i+VOTES_PAGE),{cache:'no-store'},rev);
   if(!part)return;
-  if(part.normalization!=='input-minmax-v1')throw Error('Incompatible server version. Refresh and retry.');
+  if(part.normalization!=='orfability-56-v3')throw Error('Incompatible server version. Refresh and retry.');
   for(const sp of species){
    if(!Array.isArray(part[sp]))throw Error('Incomplete response from the classifier.');
    for(const v of part[sp])votes[sp].push(v);
@@ -410,7 +410,7 @@ async function readFasta(files,pep,skipped,limit=FASTA_LIMIT,remove=true){
  }catch(error){throw Error(source+': '+error.message)}
  }
  if(!data.length)throw Error('No valid peptides. All records contain X (unknown amino acid).');
- // All files are classified together and normalized as one table.
+ // All files are classified together and scaled by the trained pipelines.
  return {ranges:[[0,data.length]],data,duplicates,skipped,remove};
 }
 function peptideBody(part){
@@ -496,8 +496,8 @@ run.onclick=async()=>{
  all=combined;page=0;sortIndex=-1;sortSign=1;updateSort();
  let missing=species.filter((sp,i)=>all.some(a=>a[i+3]==='N/A'));
  document.getElementById('sourceFasta').textContent=inputName||'Pasted FASTA';
- stats.textContent=all.length+' sequences · Min–Max over all sequences · '+(nSpecies-missing.length)+' of '+nSpecies+' species complete';
- msg.textContent=missing.length?'No complete prediction for '+missing.join(', ')+'. Retry the analysis.':data.every(r=>r[2]===data[0][2])?'Only one distinct peptide. All 57 normalized values are zero. These calls are not informative.':'';
+ stats.textContent=all.length+' sequences · 56 descriptors · training-time scaling · '+(nSpecies-missing.length)+' of '+nSpecies+' species complete';
+ msg.textContent=missing.length?'No complete prediction for '+missing.join(', ')+'. Retry the analysis.':'';
  if(warning)msg.textContent=warning+' '+msg.textContent;
  overview.hidden=results.hidden=false;overviewDraw();if(warning)totalRecords.textContent+=' · '+skipped.length+' skipped (X)';draw();const duration=endTimer(true);previousRun={ms:duration,n:data.length,pep};
  stats.textContent+=' · '+clockText.textContent;

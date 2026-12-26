@@ -1,4 +1,4 @@
-"""Job API: chunked upload with one Min-Max table must give exactly the /predict votes."""
+"""Job API: chunked upload with training-time scaling must give exactly the /predict votes."""
 import io, json, random, sys, time
 from pathlib import Path
 root = Path(__file__).resolve().parents[1]
@@ -31,7 +31,7 @@ def classify(peps, chunks, job_id):
     out = {sp: [] for sp in engine.CONFIG}
     for i in range(0, len(peps), 1000):
         page = call('GET', f'/jobs/{job_id}/votes?start={i}&end={min(len(peps), i + 1000)}')
-        assert page.pop('normalization') == 'input-minmax-v1'
+        assert page.pop('normalization') == 'orfability-56-v3'
         for sp in out:
             out[sp] += page[sp]
     return out

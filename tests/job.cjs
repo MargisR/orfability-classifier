@@ -14,7 +14,7 @@ const ctx=vm.createContext({
   const reply=(status,body)=>({status,ok:status===200,json:async()=>body});
   if(url.includes('/votes?')){
    const q=new URLSearchParams(url.split('?')[1]),a=+q.get('start'),b=+q.get('end');
-   return reply(200,{normalization:'input-minmax-v1',...Object.fromEntries(species.map(sp=>[sp,votesFor.slice(a,b)]))});
+   return reply(200,{normalization:'orfability-56-v3',...Object.fromEntries(species.map(sp=>[sp,votesFor.slice(a,b)]))});
   }
   if(url==='/jobs/job-1')return reply(200,state.shift());
   return reply(200,{state:url.endsWith('/run')?'running':'uploading',species_done:0,species_total:2});

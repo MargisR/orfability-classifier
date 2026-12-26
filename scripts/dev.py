@@ -3,7 +3,7 @@
 Uso, a partir de qualquer pasta, com qualquer Python 3.13:
 
     python scripts/dev.py            # oito espécies (exige os PKL; veja ORF_MODELS)
-    python scripts/dev.py --seven    # sete espécies, usa backend/weights7
+    python scripts/dev.py --seven    # sete espécies, sem Hsap
     python scripts/dev.py --seven --test
     python scripts/dev.py --setup    # só cria/atualiza .venv, sem iniciar
 
@@ -82,6 +82,12 @@ def ensure_env():
 def main():
     args = sys.argv[1:]
     ensure_env()
+    runtime = Path(os.environ.get('ORF_RUNTIME_110', VENV / 'runtime56')).resolve()
+    if not (runtime / 'sklearn').is_dir() or not (runtime / 'xgboost').is_dir():
+        if run([str(VENV_PY), '-m', 'pip', 'install', '--no-deps', '--target', str(runtime),
+                'scikit-learn==1.10.0', 'xgboost==3.5.0']).returncode:
+            sys.exit('Falha ao instalar o ambiente dos modelos de 56 descritores.')
+    os.environ['ORF_RUNTIME_110'] = str(runtime)
     if '--setup' in args:
         print('Ambiente pronto:', VENV_PY)
         return 0

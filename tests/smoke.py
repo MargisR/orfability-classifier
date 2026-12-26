@@ -20,5 +20,5 @@ except HTTPError as err:
 headers={'Origin':site,'Content-Type':'application/json'}
 with urlopen(Request(api+'/predict',data=json.dumps(ref['peptides']).encode(),headers=headers),timeout=240) as r:
     assert r.headers.get('Access-Control-Allow-Origin')==site
-    assert json.load(r)==dict(ref['votes'],normalization='fasta-minmax-v1')
+    assert json.load(r)==dict(ref['votes'],normalization='orfability-56-v3')
 print('OK: frontend, health, CORS, species, reference votes')

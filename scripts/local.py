@@ -8,7 +8,6 @@ sys.path.insert(0,str(root/'backend'))
 lite = '--seven' in sys.argv
 web_port, api_port = (3007,8767) if lite else (3000,8765)
 if lite:
-    os.environ['ORF_MODELS']=str(root/'backend/weights7')
     os.environ['ALLOWED_ORIGINS']='http://127.0.0.1:3007,http://localhost:3007'
     import engine
     engine.CONFIG.pop('Hsap')
@@ -21,7 +20,11 @@ with make_server('127.0.0.1',api_port,application) as api, ThreadingHTTPServer(
     if '--test' in sys.argv:
         import runpy
         threading.Thread(target=site.serve_forever,daemon=True).start()
-        runpy.run_path(str(root/'tests/smoke.py'))
+        try:
+            runpy.run_path(str(root/'tests/smoke.py'))
+        finally:
+            site.shutdown()
+            api.shutdown()
     else:
         webbrowser.open(f'http://127.0.0.1:{web_port}')
         try:site.serve_forever()

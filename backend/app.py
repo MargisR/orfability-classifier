@@ -37,7 +37,7 @@ def application(env,start):
         cache='no-cache' if f.suffix in ('.html','.js','.css') else 'public, max-age=86400'
         start('200 OK',SECURITY+[('Content-Type',TYPES[f.suffix]),('Content-Length',str(len(data))),('Cache-Control',cache)])
         return [b'' if method=='HEAD' else data]
-    if path=='/health' or (path=='/' and not FILES):return reply('200 OK',json.dumps({'version':VERSION,'ready':True,'jobs':True,'max_unique':jobs.MAX_UNIQUE}).encode())
+    if path=='/health' or (path=='/' and not FILES):return reply('200 OK',json.dumps({'version':VERSION,'ready':True,'normalization':engine.VERSION,'features':len(engine.COLUMNS),'jobs':True,'max_unique':jobs.MAX_UNIQUE}).encode())
     if path=='/jobs' or path.startswith('/jobs/'):
         if method=='OPTIONS':return reply('204 No Content')
         return job_route(env,path,method,reply)
@@ -53,7 +53,7 @@ def application(env,start):
         if any(not isinstance(p,str) or not p or set(p)-engine.VALID_AMINO_ACIDS for p in peps):return reply('400 Bad Request')
         result=engine.classify(peps)
         if any(v is None for v in result.values()):return reply('500 Internal Server Error')
-        return reply('200 OK',json.dumps(dict(result,normalization='fasta-minmax-v1')).encode())
+        return reply('200 OK',json.dumps(dict(result,normalization=engine.VERSION)).encode())
     except (ValueError,TypeError):return reply('400 Bad Request')
     except Exception as exc:
         print(type(exc).__name__,flush=True)

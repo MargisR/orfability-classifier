@@ -106,12 +106,7 @@ for scale_name, scale in [
 
 # ============================================================
 def extract_features(sequence):
-    """
-    Calculate original descriptor values.
-
-    Min-Max normalization is applied after processing all
-    accepted records from the input FASTA file.
-    """
+    """Compute raw descriptors in the training column order."""
     counts = Counter(sequence)
     length = len(sequence)
 
@@ -256,10 +251,6 @@ def extract_features(sequence):
 
         "shannon_entropy_bits": entropy,
 
-        "shannon_entropy_normalized": (
-            entropy / math.log2(20)
-        ),
-
         "longest_homopolymer_fraction": (
             longest_run / length
         ),
@@ -267,7 +258,7 @@ def extract_features(sequence):
 
     return features
 
-import hashlib, pickle, gc
+import hashlib, pickle, gc, gzip, subprocess, sys
 
 from importlib.metadata import version
 import numpy as np
@@ -290,7 +281,7 @@ class PortableBooster(xgb.Booster):
             self.__init__()
             self.load_model(bytearray(model))
             self.__dict__.update({k:v for k,v in state.items() if k!='handle'})
-            if self.num_features()!=57 or not self.num_boosted_rounds():raise
+            if self.num_features()!=56 or not self.num_boosted_rounds():raise
 
 class BundleReader(pickle.Unpickler):
     def find_class(self,module,name):
@@ -298,59 +289,110 @@ class BundleReader(pickle.Unpickler):
         return super().find_class(module,name)
 
 
-def normalize_table(raw):
-    # FeatureTableCreator: fit once on the current FASTA, before the saved pipelines.
-    if len(raw.columns)!=57 or not raw.columns.is_unique or not np.isfinite(raw.to_numpy()).all():
-        raise ValueError('Expected 57 finite features')
-    lo=raw.min(axis=0)
-    span=raw.max(axis=0)-lo
-    return (raw-lo)/span.where(span!=0,1.0)
+VERSION = "orfability-56-v3"
+COLUMNS = list(extract_features("ACDEFGHI"))
+if len(COLUMNS) != 56:
+    raise RuntimeError("Expected 56 descriptors")
+
 
 def bundle(sp):
-    """Load one species' 11 models, hashing the file as a stream so it is never held twice in memory."""
-    path=MODELS/CONFIG[sp]['name']
+    """Read the original training pipelines, verifying the archive before unpickling."""
+    info = CONFIG[sp]
+    if version('scikit-learn') != info['sklearn']:
+        raise RuntimeError('Incorrect scikit-learn runtime for '+sp)
+    path = MODELS / info['name']
     with path.open('rb') as f:
-        if hashlib.file_digest(f,'sha256').hexdigest().upper()!=CONFIG[sp]['sha']:
+        if hashlib.file_digest(f,'sha256').hexdigest().upper()!=info['sha']:
             raise ValueError('File changed: '+path.name)
         f.seek(0)
-        models=BundleReader(f).load()['models']
-    if len(models)!=11: raise ValueError('Expected 11 models')
+        if path.suffix=='.zip':
+            with zipfile.ZipFile(f) as archive:
+                parts={}
+                for name in archive.namelist():
+                    with archive.open(name) as part:
+                        parts[Path(name).stem]=BundleReader(part).load()
+        else:
+            with gzip.GzipFile(fileobj=f) as stream:
+                parts=BundleReader(stream).load()
+    models={}
+    for name,part in parts.items():
+        if (part['version']!=VERSION or list(part['features'])!=COLUMNS
+                or part['versions']['scikit-learn']!=info['sklearn']
+                or set(part['models'])!={name}):
+            raise ValueError('Invalid model schema: '+sp+'/'+name)
+        saved=part['models'][name]
+        if list(saved['features'])!=COLUMNS:
+            raise ValueError('Invalid model columns: '+sp+'/'+name)
+        models[name]=saved
+    if len(models)!=11:
+        raise ValueError('Expected 11 models')
     return models
 
+
 def votes(models,x):
-    """TRUE votes (0-11) per row of a normalized feature table."""
-    total=np.zeros(len(x),dtype=int)
-    for name,saved in models.items():
-        cols=list(saved['features'])
-        if len(cols)!=57 or set(cols)!=set(x.columns): raise ValueError('Invalid feature order')
-        pred=np.asarray(saved['pipeline'].predict(x.loc[:,cols])).reshape(-1)
-        if len(pred)!=len(x) or not np.isin(pred,[0,1]).all(): raise ValueError('Invalid predictions')
-        total+=pred.astype(int)
+    """Pass raw columns once. Each saved pipeline owns its fitted preprocessing."""
+    if list(x.columns)!=COLUMNS or not np.isfinite(x.to_numpy()).all():
+        raise ValueError('Expected 56 ordered finite descriptors')
+    total=np.zeros(len(x),dtype=np.int8)
+    for saved in models.values():
+        pred=np.asarray(saved['pipeline'].predict(x)).reshape(-1)
+        if len(pred)!=len(x) or not np.isin(pred,[0,1]).all():
+            raise ValueError('Invalid predictions')
+        total+=pred.astype(np.int8)
     return total
 
-def evaluate(sp,x):
-    return votes(bundle(sp),x).tolist()
+
+def predict_blocks(sp,blocks):
+    if version('scikit-learn')==CONFIG[sp]['sklearn']:
+        models=bundle(sp)
+        return np.concatenate([votes(models,x) for x in blocks])
+    # Isolate the other sklearn/XGBoost pair. Only one block crosses the pipe at a time.
+    env=os.environ.copy()
+    local_runtime = Path(sys.prefix) / 'runtime56'
+    default_runtime = local_runtime if local_runtime.is_dir() else MODELS/'runtime56'
+    env['PYTHONPATH']=os.environ.get('ORF_RUNTIME_110',str(default_runtime))
+    results=[]
+    with subprocess.Popen([sys.executable,__file__,sp],env=env,stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE) as proc:
+        try:
+            for x in blocks:
+                if list(x.columns)!=COLUMNS:
+                    raise ValueError('Unexpected descriptor order')
+                proc.stdin.write(len(x).to_bytes(8,'little'))
+                proc.stdin.write(x.to_numpy(dtype='<f8').tobytes())
+                proc.stdin.flush()
+                response=proc.stdout.read(len(x))
+                if len(response)!=len(x):
+                    raise RuntimeError('Model worker stopped: '+sp)
+                results.append(np.frombuffer(response,dtype=np.int8))
+            proc.stdin.close()
+            if proc.wait()!=0:
+                raise RuntimeError('Model worker failed: '+sp)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+    return np.concatenate(results)
+
 
 def features(peps):
-    """Raw descriptors as a float64 array, plus their column names (same values as the DataFrame path)."""
     raw=pd.DataFrame(map(extract_features,peps))
-    if len(raw.columns)!=57 or not raw.columns.is_unique: raise ValueError('Expected 57 features')
     arr=raw.to_numpy(dtype=np.float64)
-    if not np.isfinite(arr).all(): raise ValueError('Expected 57 finite features')
-    return arr,list(raw.columns)
+    if list(raw.columns)!=COLUMNS or not np.isfinite(arr).all():
+        raise ValueError('Expected 56 ordered finite descriptors')
+    return arr,COLUMNS.copy()
+
 
 def classify(peps):
     if not isinstance(peps,list) or not peps or any(not isinstance(p,str) or not p or set(p)-VALID_AMINO_ACIDS for p in peps):
         raise ValueError('Invalid peptides')
     unique=list(dict.fromkeys(peps))
-    raw=pd.DataFrame(map(extract_features,unique))
-    x=normalize_table(raw)
+    x=pd.DataFrame(map(extract_features,unique))
     index={p:i for i,p in enumerate(unique)}
     result={}
     for sp in CONFIG:
         print(sp,flush=True)
         try:
-            counts=evaluate(sp,x)
+            counts=predict_blocks(sp,[x]).tolist()
             result[sp]=[counts[index[p]] for p in peps]
         except Exception as exc:
             print(sp,type(exc).__name__,flush=True)
@@ -358,3 +400,15 @@ def classify(peps):
         gc.collect()
     return result
 
+
+if __name__=='__main__':
+    import contextlib
+    output=sys.stdout.buffer
+    with contextlib.redirect_stdout(sys.stderr):
+        models=bundle(sys.argv[1])
+        while header:=sys.stdin.buffer.read(8):
+            n=int.from_bytes(header,'little')
+            block=sys.stdin.buffer.read(n*len(COLUMNS)*8)
+            x=pd.DataFrame(np.frombuffer(block,dtype='<f8').reshape(n,len(COLUMNS)).copy(),columns=COLUMNS)
+            output.write(votes(models,x).tobytes())
+            output.flush()

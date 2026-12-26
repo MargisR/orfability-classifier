@@ -1,14 +1,4 @@
-"""Background classification jobs: the whole input is normalized as one table.
-
-The page uploads the input in small chunks. Each chunk's descriptors are computed on
-arrival and kept as compact float64 arrays, together with the running column min/max.
-Running the job applies one Min-Max table to everything, then loads each species'
-models once and predicts block by block. No HTTP request lasts more than one chunk,
-so long analyses never hit a request timeout.
-
-The arithmetic matches engine.classify on the same input: identical results, but
-memory grows with the number of unique sequences only (about 0.5 KB each).
-"""
+"""Compute raw descriptors in blocks. Saved models apply training-time scaling."""
 import gc
 import hashlib
 import os
@@ -41,7 +31,6 @@ class Job:
         self.order = array('i')         # submitted position -> unique row
         self.chunks = []                # float64 descriptor arrays of new unique rows
         self.columns = None
-        self.lo = self.hi = None
         self.next = 0                   # next expected chunk index (makes retries idempotent)
         self.done = 0                   # species finished
         self.votes = {}
@@ -130,9 +119,6 @@ def _add(job, index, peps, compute_lock):
             job.columns = cols
         elif cols != job.columns:
             raise JobError(500, 'Inconsistent descriptors.')
-        lo, hi = arr.min(axis=0), arr.max(axis=0)
-        job.lo = lo if job.lo is None else np.minimum(job.lo, lo)
-        job.hi = hi if job.hi is None else np.maximum(job.hi, hi)
         job.chunks.append(arr)
     keys.update(pending)
     job.order.extend(rows)
@@ -171,19 +157,12 @@ def _blocks(job):
 def _run(job, compute_lock):
     with compute_lock:
         try:
-            # One Min-Max table for the whole input, same formula as engine.normalize_table.
-            span = job.hi - job.lo
-            span = np.where(span != 0, span, 1.0)
-            for arr in job.chunks:
-                np.subtract(arr, job.lo, out=arr)
-                np.divide(arr, span, out=arr)
             order = np.frombuffer(job.order, dtype=np.int32)
             for sp in engine.CONFIG:
                 print('job', job.id[:8], sp, flush=True)
-                models = engine.bundle(sp)
-                unique = np.concatenate([engine.votes(models, x) for x in _blocks(job)]).astype(np.int8)
+                unique = engine.predict_blocks(sp, _blocks(job))
                 job.votes[sp] = unique[order]
-                del models, unique
+                del unique
                 gc.collect()
                 job.done += 1
             job.state = 'done'
@@ -203,5 +182,5 @@ def page(job, start, end):
     if not 0 <= start < end <= n or end - start > 250000:
         raise JobError(400, 'Invalid range.')
     out = {sp: v[start:end].tolist() for sp, v in job.votes.items()}
-    out['normalization'] = 'input-minmax-v1'
+    out['normalization'] = engine.VERSION
     return out
