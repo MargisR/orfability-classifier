@@ -1,1 +1,67 @@
-{"peptides": ["MKTAYIAKQRQISFVK", "MDEEGDSSPE", "MAEGF", "MVAFE", "MKTAYIAKQRQISFVK"], "votes": {"Scer": [11, 11, 11, 11, 11], "Anig": [0, 0, 1, 0, 0], "Osat": [0, 2, 2, 1, 0], "Cele": [9, 8, 10, 10, 9], "Hsap": [10, 11, 11, 11, 10], "Drer": [6, 11, 11, 11, 6], "Dmel": [5, 3, 8, 8, 5], "Atha": [4, 6, 8, 9, 4]}, "version": "6d522cb0bbd6eebbf99bee00b9d64126c7c75b0ee3e6f907163969de0a5b28c4"}
+{
+  "peptides": [
+    "MKTAYIAKQRQISFVK",
+    "MDEEGDSSPE",
+    "MAEGF",
+    "MVAFE",
+    "MKTAYIAKQRQISFVK"
+  ],
+  "votes": {
+    "Anig": [
+      0,
+      0,
+      1,
+      0,
+      0
+    ],
+    "Atha": [
+      4,
+      6,
+      8,
+      9,
+      4
+    ],
+    "Cele": [
+      9,
+      8,
+      10,
+      10,
+      9
+    ],
+    "Dmel": [
+      5,
+      3,
+      8,
+      8,
+      5
+    ],
+    "Drer": [
+      6,
+      11,
+      11,
+      11,
+      6
+    ],
+    "Hsap": [
+      10,
+      11,
+      11,
+      11,
+      10
+    ],
+    "Osat": [
+      0,
+      2,
+      2,
+      1,
+      0
+    ],
+    "Scer": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  }
+}
