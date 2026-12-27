@@ -4,18 +4,16 @@ Um único app Fly, orfability-1c5d6e54ad, serve a interface e a API no mesmo end
 
 ## Modelos no volume
 
-O manifesto de produção (`backend/config.json`) e o volume não usam os pacotes locais versionados em `backend/weights-local/`. Para mudar os modelos de produção, primeiro copie os novos pacotes para o volume e confira seus hashes antes de publicar um manifesto atualizado.
+O manifesto de produção (`backend/config.json`) aponta para os oito pacotes `.pkl.gz` em `/data/weights/orfability-56-v3-9e3c520` no volume `orf_weights`, montado em `/data`. Os pacotes ficam fora da imagem; o app confere o SHA-256 de cada arquivo ao iniciar. `scripts/deploy_fly.py` recusa publicar em um app sem esse volume.
 
-Os oito pacotes privados ficam em /data/weights/orfability-56-v3 no volume orf_weights montado em /data, fora da imagem. Publicar não exige os PKL no computador e nunca os apaga. O app confere o SHA-256 de cada arquivo ao iniciar e não sobe se algum faltar ou mudar. scripts/deploy_fly.py recusa publicar em um app sem esse volume.
+Para atualizar os modelos, envie os novos pacotes para outra pasta no volume e verifique os hashes antes de publicar o manifesto atualizado. Preserve as versões anteriores no volume para poder reverter com a imagem e o manifesto correspondentes.
 
-Os sete pacotes All_*_pkls.pkl.gz contêm os PKL originais comprimidos. All_Atha_pkls.zip contém os 11 PKL individuais. Preserve os PKL antigos em /data/weights e guarde cada nova versão em outra pasta. Para reverter, restaure a imagem anterior com o manifesto e o frontend correspondentes.
-
-Para recriar o volume a partir de uma cópia local dos oito PKL (por exemplo, em backend/weights):
+Para recriar o volume com os pacotes versionados em `backend/weights-local/orfability-56-v3/`:
 
 1. flyctl volumes create orf_weights -a orfability-1c5d6e54ad -r sjc -s 1
 2. Com o volume livre, inicie uma máquina temporária: flyctl machine run python:3.13-slim -a orfability-1c5d6e54ad -r sjc --volume orf_weights:/data --name filler --entrypoint sleep -- infinity
-3. Crie a pasta com flyctl ssh console -a orfability-1c5d6e54ad --machine ID -C "mkdir -p /data/weights/orfability-56-v3" e envie cada arquivo com flyctl ssh sftp put -a orfability-1c5d6e54ad --machine ID backend/weights/orfability-56-v3/ARQUIVO /data/weights/orfability-56-v3/ARQUIVO.
-4. Confira com sha256sum /data/weights/orfability-56-v3/All_* contra config.json, destrua a máquina com flyctl machine destroy ID --force e publique.
+3. Crie o diretório pai `/data/weights` com `flyctl ssh console` e envie a pasta com `flyctl ssh sftp put -R backend/weights-local/orfability-56-v3 /data/weights/orfability-56-v3-9e3c520 -a orfability-1c5d6e54ad --machine ID`.
+4. Confira `sha256sum /data/weights/orfability-56-v3-9e3c520/All_*` contra `backend/config.json`, destrua a máquina com `flyctl machine destroy ID --force` e publique.
 
 A organização permite no máximo 3 máquinas.
 

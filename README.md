@@ -32,4 +32,4 @@ Execute `python3.13 scripts/dev.py --test` para iniciar os dois serviços em por
 
 ## Produção
 
-Um único app no Fly.io serve a interface e a API em https://orfability-1c5d6e54ad.fly.dev. O Fly usa seus próprios pesos e o manifesto `backend/config.json`; os pesos locais versionados não são enviados para a imagem nem substituem os pesos do volume. Consulte [Fly.io](docs/fly.md). O site no Surge continua funcionando até ser desativado. Um frontend na [Vercel](docs/vercel.md) só funciona se a origem dele for adicionada a `ALLOWED_ORIGINS`.
+Um único app no Fly.io serve a interface e a API em https://orfability-1c5d6e54ad.fly.dev. O Fly lê os pesos do volume conforme o manifesto `backend/config.json`. Os pacotes locais versionados não são enviados para a imagem. Consulte [Fly.io](docs/fly.md). O site no Surge continua funcionando até ser desativado. Um frontend na [Vercel](docs/vercel.md) só funciona se a origem dele for adicionada a `ALLOWED_ORIGINS`.
