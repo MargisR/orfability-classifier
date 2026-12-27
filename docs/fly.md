@@ -4,6 +4,8 @@ Um único app Fly, orfability-1c5d6e54ad, serve a interface e a API no mesmo end
 
 ## Modelos no volume
 
+O manifesto de produção (`backend/config.json`) e o volume não usam os pacotes locais versionados em `backend/weights-local/`. Para mudar os modelos de produção, primeiro copie os novos pacotes para o volume e confira seus hashes antes de publicar um manifesto atualizado.
+
 Os oito pacotes privados ficam em /data/weights/orfability-56-v3 no volume orf_weights montado em /data, fora da imagem. Publicar não exige os PKL no computador e nunca os apaga. O app confere o SHA-256 de cada arquivo ao iniciar e não sobe se algum faltar ou mudar. scripts/deploy_fly.py recusa publicar em um app sem esse volume.
 
 Os sete pacotes All_*_pkls.pkl.gz contêm os PKL originais comprimidos. All_Atha_pkls.zip contém os 11 PKL individuais. Preserve os PKL antigos em /data/weights e guarde cada nova versão em outra pasta. Para reverter, restaure a imagem anterior com o manifesto e o frontend correspondentes.
@@ -31,6 +33,6 @@ Abra o site, carregue o exemplo e classifique. Em caso de erro, use flyctl logs 
 
 ## API
 
-GET /health indica disponibilidade e o limite max_unique. A interface usa análises em segundo plano: POST /jobs?id=ID cria a análise, POST /jobs/ID/sequences?index=K envia cada parte (até 20.000 sequências), POST /jobs/ID/run inicia, GET /jobs/ID informa o progresso e GET /jobs/ID/votes?start=A&end=B devolve os votos. Todo o conjunto usa uma única tabela Min–Max. POST /predict continua disponível para um array JSON de peptídeos em uma única requisição. Só uma análise roda por vez; outra recebe 409 ou 503. Requisições da própria página são sempre aceitas. Outras origens precisam estar em ALLOWED_ORIGINS; o padrão inclui localhost e o Surge.
+GET /health indica disponibilidade e o limite max_unique. A interface usa análises em segundo plano: POST /jobs?id=ID cria a análise, POST /jobs/ID/sequences?index=K envia cada parte (até 20.000 sequências), POST /jobs/ID/run inicia, GET /jobs/ID informa o progresso e GET /jobs/ID/votes?start=A&end=B devolve os votos. Cada pipeline aplica o pré-processamento ajustado no treinamento aos descritores brutos. POST /predict continua disponível para um array JSON de peptídeos em uma única requisição. Só uma análise roda por vez; outra recebe 409 ou 503. Requisições da própria página são sempre aceitas. Outras origens precisam estar em ALLOWED_ORIGINS; o padrão inclui localhost e o Surge.
 
 [Documentação do Fly.io](https://fly.io/docs/flyctl/deploy/)

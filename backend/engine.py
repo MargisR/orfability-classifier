@@ -264,8 +264,12 @@ from importlib.metadata import version
 import numpy as np
 ROOT=Path(__file__).resolve().parent
 import os
-MODELS=Path(os.environ.get('ORF_MODELS',ROOT/'weights'))
-CONFIG=json.loads((ROOT/'config.json').read_text(encoding='utf-8-sig'))
+LOCAL_WEIGHTS=ROOT/'weights-local'
+DEFAULT_MODELS=LOCAL_WEIGHTS if (LOCAL_WEIGHTS/'config.json').is_file() else ROOT/'weights'
+MODELS=Path(os.environ.get('ORF_MODELS',DEFAULT_MODELS))
+DEFAULT_CONFIG=(LOCAL_WEIGHTS if MODELS.resolve()==LOCAL_WEIGHTS else ROOT)/'config.json'
+CONFIG_PATH=Path(os.environ.get('ORF_CONFIG',DEFAULT_CONFIG))
+CONFIG=json.loads(CONFIG_PATH.read_text(encoding='utf-8-sig'))
 
 import xgboost as xgb
 class PortableBooster(xgb.Booster):

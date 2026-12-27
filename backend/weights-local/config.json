@@ -1,0 +1,42 @@
+{
+  "Anig": {
+    "name": "orfability-56-v3/All_Anig_pkls.pkl.gz",
+    "sha": "39BFE2F2A4CA135121A981A5CFEBBD20C9EF9FA3FF07C07B92251FF5D54B17BA",
+    "sklearn": "1.10.0"
+  },
+  "Atha": {
+    "name": "orfability-56-v3/All_Atha_pkls.pkl.gz",
+    "sha": "5E66DB64DABBF23D9A4544997E1DD36CC0BEE7F8DF261851815C7522F786F4A9",
+    "sklearn": "1.10.0"
+  },
+  "Cele": {
+    "name": "orfability-56-v3/All_Cele_pkls.pkl.gz",
+    "sha": "511EBD141C3EF73C30CD217B98BC0A1506461B8F45EC291CB391797ABDA15804",
+    "sklearn": "1.10.0"
+  },
+  "Dmel": {
+    "name": "orfability-56-v3/All_Dmel_pkls.pkl.gz",
+    "sha": "4917218F78D3DCA40DA8C97C6DACEB18EB10DB8146EB60CC6C1AB09D44B57568",
+    "sklearn": "1.10.0"
+  },
+  "Drer": {
+    "name": "orfability-56-v3/All_Drer_pkls.pkl.gz",
+    "sha": "174E5F20560DE8E9C69B5EA4FEF6AFC510945AA6AB450466EF35D0331E45436D",
+    "sklearn": "1.10.0"
+  },
+  "Hsap": {
+    "name": "orfability-56-v3/All_Hsap_pkls.pkl.gz",
+    "sha": "5C7FC4FED8D52B7B15D4644F21D052181A95D442CBF9D2B5ECA414D371E444A7",
+    "sklearn": "1.10.0"
+  },
+  "Osat": {
+    "name": "orfability-56-v3/All_Osat_pkls.pkl.gz",
+    "sha": "C4883168E42C7558AD088D6AB6FF357411898026D4FD67F81C2005664ED693DC",
+    "sklearn": "1.10.0"
+  },
+  "Scer": {
+    "name": "orfability-56-v3/All_Scer_pkls.pkl.gz",
+    "sha": "E57179136D2A9099F73EDEFE9A50CD1108FC0427B7336114788D257B3020D6A6",
+    "sklearn": "1.10.0"
+  }
+}

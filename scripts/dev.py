@@ -2,9 +2,8 @@
 
 Uso, a partir de qualquer pasta, com qualquer Python 3.13:
 
-    python scripts/dev.py            # oito espécies (exige os PKL; veja ORF_MODELS)
-    python scripts/dev.py --seven    # sete espécies, sem Hsap
-    python scripts/dev.py --seven --test
+    python scripts/dev.py            # oito espécies com os pesos do repositório
+    python scripts/dev.py --test      # teste HTTP local
     python scripts/dev.py --setup    # só cria/atualiza .venv, sem iniciar
 
 Na primeira execução cria .venv na raiz do repositório e instala
@@ -81,6 +80,8 @@ def ensure_env():
 
 def main():
     args = sys.argv[1:]
+    if any(arg not in {'--test', '--setup'} for arg in args):
+        sys.exit('Uso: python scripts/dev.py [--test | --setup]')
     ensure_env()
     runtime = Path(os.environ.get('ORF_RUNTIME_110', VENV / 'runtime56')).resolve()
     if not (runtime / 'sklearn').is_dir() or not (runtime / 'xgboost').is_dir():
@@ -91,9 +92,6 @@ def main():
     if '--setup' in args:
         print('Ambiente pronto:', VENV_PY)
         return 0
-    if '--seven' not in args and not os.environ.get('ORF_MODELS') and not (ROOT / 'backend/weights').is_dir():
-        sys.exit('Modo de oito espécies exige os PKL (incluindo Hsap). Defina ORF_MODELS com a pasta deles, '
-                 'ou use --seven.')
     try:
         return subprocess.call([str(VENV_PY), str(ROOT / 'scripts' / 'local.py')] + args, cwd=ROOT)
     except KeyboardInterrupt:

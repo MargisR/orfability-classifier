@@ -1,15 +1,8 @@
 const localMode=['localhost','127.0.0.1'].includes(location.hostname);
-const seven=localMode&&location.port==='3007';
-if(seven){
- document.title+=' | Local 7';
- document.querySelector('h1').textContent+=' · Local 7';
- document.querySelectorAll('.nSpecies').forEach(el=>el.textContent=el.textContent==='eight'?'seven':'7');
- document.getElementById('humanSpecies').remove();
-}
 // The Fly app serves the page and the API on one origin (fly.dev or a custom domain such as orfability.margis.dev).
 // Only the old static copies on Surge and Vercel call the Fly API across origins.
 const staticHost=/\.(surge\.sh|vercel\.app)$/.test(location.hostname);
-const apiBase=localMode?'http://127.0.0.1:'+(seven?'8767':'8765'):staticHost?'https://orfability-1c5d6e54ad.fly.dev':'';
+const apiBase=localMode?'http://127.0.0.1:8765':staticHost?'https://orfability-1c5d6e54ad.fly.dev':'';
 if(localMode){
  document.getElementById('privacy').textContent='Local analysis · Sequences are processed on this computer.';
  document.getElementById('method').querySelector('p').textContent='The local API processes peptides on this computer.';
@@ -33,7 +26,6 @@ function parse(s,pep,skipped=[]){
  return records;
 }
 const species=['Scer','Anig','Cele','Dmel','Atha','Osat','Drer','Hsap'];
-if(seven)species.pop();
 const nSpecies=species.length,majorityIndex=3+nSpecies;
 function translate(s,id){
  const fail=()=>{throw Error('Incomplete or invalid ORF: '+id+' · Expected ATG/AUG, full codons and one terminal stop.')};
@@ -180,10 +172,10 @@ document.getElementById('summaryPNG').onclick=()=>{
  text(table.parentElement.nextElementSibling.textContent,36,end+39,'400 15','#475569');
  const link=document.createElement('a');
  const stem=inputName.replace(/\.[^.]+$/,'')||'ORFability';
- link.download=stem+(seven?'_7_species':'')+'_Classification_summary.png';
+ link.download=stem+'_Classification_summary.png';
  link.href=canvas.toDataURL('image/png');link.click()
 };
-png.onclick=()=>{const a=document.createElement('a');a.download='ORFability_'+(seven?'7_species_':'')+columns[Number(rule.value)]+'_'+aaMin.value+'-'+aaMax.value+'aa_'+(measure.selectedIndex?'frequency':'abundance')+'.png';a.href=plot.toDataURL();a.click()};
+png.onclick=()=>{const a=document.createElement('a');a.download='ORFability_'+columns[Number(rule.value)]+'_'+aaMin.value+'-'+aaMax.value+'aa_'+(measure.selectedIndex?'frequency':'abundance')+'.png';a.href=plot.toDataURL();a.click()};
 
 let all=[],page=0,revision=0;
 const timerPanel=document.getElementById('analysisTime'),phaseText=document.getElementById('phase'),clockText=document.getElementById('elapsed'),track=document.getElementById('timeTrack'),fillBar=document.getElementById('timeFill');
